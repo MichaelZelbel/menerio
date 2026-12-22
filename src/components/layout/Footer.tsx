@@ -94,8 +94,25 @@ export function Footer() {
       {/* Bottom bar */}
       <div className="border-t border-[hsl(var(--border)/.08)] dark:border-[hsl(var(--landing-plain-white)/.05)]">
         <div className="mx-auto flex max-w-[1180px] flex-col items-center justify-between gap-4 px-6 py-5 text-xs text-[hsl(var(--landing-faint))] sm:flex-row md:px-9">
-          <p>
-            © {new Date().getFullYear()} {BRAND.name}. All rights reserved.
+          <p className="text-center sm:text-left">
+            {BRAND.id === "menerio" ? (
+              <>
+                © {new Date().getFullYear()} {BRAND.name} · Made with love and{" "}
+                {/* nofollow: Google's advice for a credit link we place on our own sites */}
+                <a
+                  href="https://godspeedmissioncontrol.com/"
+                  target="_blank"
+                  rel="nofollow noopener"
+                  className="whitespace-nowrap underline underline-offset-2 transition-colors hover:text-[hsl(var(--landing-sky-highlight))]"
+                >
+                  Godspeed Mission Control
+                </a>
+              </>
+            ) : (
+              <>
+                © {new Date().getFullYear()} {BRAND.name}. All rights reserved.
+              </>
+            )}
           </p>
           <div className="flex items-center gap-3">
             {socialLinks.map((social) => (
