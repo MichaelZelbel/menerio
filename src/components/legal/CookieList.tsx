@@ -2,7 +2,7 @@ import { BRAND } from "@/lib/brand";
 import { CONSENT_KEY } from "@/lib/consent";
 
 // The exact cookies and browser storage this site uses, as measured on the production site
-// in a fresh browser on 2026-09-22. Both the Cookie Policy and the Privacy Policy
+// in a fresh browser on 2026-12-29, with "Accept all" given. Both the Cookie Policy and the Privacy Policy
 // render this one list, so the two can never disagree. Update it when a measurement
 // finds something new.
 const ROWS: { name: string; set: string; lifetime: string; purpose: string; consent: string }[] = [
@@ -27,13 +27,6 @@ const ROWS: { name: string; set: string; lifetime: string; purpose: string; cons
     purpose: "Remembers whether you collapsed the sidebar. Written only when you toggle it.",
     consent: "Strictly necessary for the setting you chose",
   },
-  {
-    name: "session-id",
-    set: `Our hosting's visitor statistics (Lovable), on ${BRAND.domain}`,
-    lifetime: "30 minutes",
-    purpose: "Counts page views as one visit, so we know which pages people read. No ads, not shared for advertising.",
-    consent: "Only after “Accept all”. “Just the essentials” deletes it at once.",
-  },
 ];
 
 export function CookieList() {
@@ -50,6 +43,9 @@ export function CookieList() {
           </li>
         ))}
       </ul>
+      <p className="text-sm text-muted-foreground">
+        The visitor statistics, which only run after "Accept all", set no cookie and store nothing in your browser.
+      </p>
       <p className="text-sm text-muted-foreground">
         Besides cookies, this site keeps two things in your browser's local storage: your cookie choice
         (<span className="font-mono">{CONSENT_KEY}</span>, kept until you change it, strictly necessary to remember

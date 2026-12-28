@@ -85,7 +85,7 @@ const Privacy = () => {
             <div>
               <h1 className="text-4xl font-bold text-foreground mb-2">Privacy Policy</h1>
               <p className="text-muted-foreground">
-                <strong>Last updated:</strong> September 30, 2026
+                <strong>Last updated:</strong> December 29, 2026
               </p>
             </div>
             <Button
@@ -174,9 +174,17 @@ const Privacy = () => {
 
               <h3 className="text-xl font-medium text-foreground mt-6 mb-3">Tracking Technologies and Cookies</h3>
               <p>
-                We use no advertising cookies and no third-party trackers. The complete list of cookies on the Website is below. The visitor statistics cookie, and the page-view count it belongs to, only run after You choose "Accept all" in the cookie banner; "Just the essentials" keeps them off and deletes the cookie. You can change Your choice at any time with "Cookie settings" at the bottom of every page. Details are in our <Link to="/cookies" className="text-primary hover:underline">Cookie Policy</Link>.
+                We use no advertising cookies and no third-party trackers. The complete list of cookies on the Website is below. The visitor statistics set no cookie and only run after You choose "Accept all" in the cookie banner; "Just the essentials" keeps them off. You can change Your choice at any time with "Cookie settings" at the bottom of every page. Details are in our <Link to="/cookies" className="text-primary hover:underline">Cookie Policy</Link>.
               </p>
               <CookieList />
+
+              <h3 className="text-xl font-medium text-foreground mt-6 mb-3">Visitor Statistics, Only with Your Consent</h3>
+              <p>
+                If You choose "Accept all" in the cookie banner, our host's analytics counts visits to this Website. It records which pages You open and for how long, the page You came from, campaign tags in the link You used, where You click and on what kind of element, whether a form was sent, how fast the pages load, errors on the page, and the size of Your browser window. It does not record what You type, and Your screen is not recorded. As with every request, the host also receives Your IP address, Your browser's identification string and Your browser language. A random number groups the pages of one visit. It is kept only in the open page, not in a cookie, and is gone when You close or reload it. We see only totals, such as visitors per day and the most read pages. We cannot tell who You are from them.
+              </p>
+              <p className="mt-2">
+                Legal basis: Your consent, Art. 6 (1) (a) GDPR and § 25 (1) TDDDG. If You choose "Just the essentials", or make no choice, the statistics are held back and nothing is sent. You can withdraw Your consent at any time with "Cookie settings" at the bottom of every page. Withdrawal is effective for the future and stops the statistics at once.
+              </p>
 
               <h3 className="text-xl font-medium text-foreground mt-6 mb-3">Use of Your Personal Data</h3>
               <p>The Company may use Personal Data for the following purposes:</p>

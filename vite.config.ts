@@ -7,8 +7,8 @@ import { brandIndexHtml, brandStatics } from "./vite.brand";
 import { GATE_SCRIPT } from "./src/lib/consent";
 
 // The consent gate (src/lib/consent.ts) must run before every other script,
-// including the analytics script the host injects, so it goes inline straight
-// after <meta charset> (which has to stay within the first 1024 bytes).
+// including the statistics script the host injects (/__l5e/events), so it goes inline
+// straight after <meta charset> (which has to stay within the first 1024 bytes).
 function consentGate(): Plugin {
   return {
     name: "consent-gate",

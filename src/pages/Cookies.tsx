@@ -68,7 +68,7 @@ const Cookies = () => {
             <div>
               <h1 className="text-4xl font-bold text-foreground mb-2">Cookies Policy</h1>
               <p className="text-muted-foreground">
-                <strong>Last updated:</strong> September 22, 2026
+                <strong>Last updated:</strong> December 29, 2026
               </p>
             </div>
             <Button
@@ -116,7 +116,7 @@ const Cookies = () => {
 
               <h3 className="text-xl font-medium text-foreground mt-6 mb-3">The Cookies We Use</h3>
               <p>
-                This is the complete list. The first two are set by our hosting on every visit and are strictly necessary. The visitor statistics cookie is optional: it is only set, and a page view is only counted, after You choose "Accept all" in the cookie banner. Until then the site blocks both.
+                This is the complete list. All entries are strictly necessary, and the first two are set by our hosting on every visit. Our host's visitor statistics set no cookie and store nothing in Your browser. They are only sent after You choose "Accept all" in the cookie banner. Until then a small script on every page holds them back. Legal basis: Art. 6 (1) (a) GDPR and § 25 (1) TDDDG. What the statistics record is described in the <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
               </p>
               <CookieList />
             </section>
@@ -128,7 +128,7 @@ const Cookies = () => {
               </p>
               <p className="mt-2">
                 You can change or withdraw Your choice at any time with "Cookie settings" at the bottom of every page, or right here:{" "}
-                <CookieSettingsButton className="text-primary hover:underline" />. Choosing "Just the essentials" deletes the visitor statistics cookie at once.
+                <CookieSettingsButton className="text-primary hover:underline" />. Choosing "Just the essentials" stops the visitor statistics at once.
               </p>
               <p className="mt-2">
                 You can also delete or block cookies in Your browser's settings. Blocking the strictly necessary ones may stop parts of the site from working.
