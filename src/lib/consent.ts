@@ -10,6 +10,8 @@
 //
 // GATE_SCRIPT runs first, inline in <head>, and holds this at the network:
 //  - statistics go out only after "Accept all", and stop at once after "Just the essentials";
+//  - the host's script is told "denied" always, so it keeps to visits, page views, time on page,
+//    speed and errors. Told "granted" it also sends clicks, including those it saved up during a no;
 //  - the screen recorder and the session-id cookie are refused always, whatever the choice.
 // The choice is stored in localStorage, which is strictly necessary to remember it (§ 25 (2) TDDDG).
 // If the host changes its script again this gate can go blind: after every publish, check in a
@@ -33,7 +35,7 @@ for(var i=0;i<t.length;i++){if(is(t[i],"data-replay-url")||is(t[i],"data-replay-
 return c}
 function shut(u){var k=kind(u);return k===2||(k===1&&!ok())}
 try{var L=w.dataLayer=w.dataLayer||[];
-L.push(["consent","default",{analytics_storage:ok()?"granted":"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"}])}catch(e){}
+L.push(["consent","default",{analytics_storage:"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"}])}catch(e){}
 try{var d=Object.getOwnPropertyDescriptor(Document.prototype,"cookie");
 Object.defineProperty(D,"cookie",{configurable:true,
 get:function(){return d.get.call(D)},
@@ -65,12 +67,6 @@ export function saveConsent(choice: Consent) {
   } catch {
     // storage blocked: the banner simply asks again next time
   }
-  // the host's script reads its permission here, so a new choice works without a reload
-  (window as unknown as { dataLayer?: unknown[] }).dataLayer?.push([
-    "consent",
-    "update",
-    { analytics_storage: choice === "all" ? "granted" : "denied" },
-  ]);
   if (choice === "essential") {
     // withdrawing is as easy as agreeing: delete an old statistics cookie at once
     document.cookie = "session-id=; Max-Age=0; path=/; secure";
