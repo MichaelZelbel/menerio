@@ -104,7 +104,8 @@ export default function SharedNote() {
 
   return (
     <>
-      <SEOHead title={`${displayTitle} — Menerio`} description={`Shared note: ${displayTitle}`} />
+      {/* Shared with whoever has the link, not with search engines. */}
+      <SEOHead title={`${displayTitle} — Menerio`} description={`Shared note: ${displayTitle}`} noIndex />
       <article className="max-w-3xl mx-auto px-4 py-12">
         <header className="mb-8">
           <h1 className="text-3xl font-bold mb-2">{displayTitle}</h1>

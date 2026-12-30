@@ -46,6 +46,14 @@ describe("SharedNote", () => {
     expect(screen.getByText(BRAND.name)).toBeInTheDocument();
   });
 
+  it("keeps a shared note out of search engines", async () => {
+    const body = { title: "My diary", content: "Hello", tags: null, entity_type: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 })));
+    renderAt();
+    expect(await screen.findByRole("heading", { name: "My diary" })).toBeInTheDocument();
+    expect(document.querySelector("meta[name='robots']")?.getAttribute("content")).toBe("noindex, nofollow");
+  });
+
   it("does not render a form a shared note carries (a fake sign-in page on our domain)", async () => {
     const content =
       '<p>Session expired</p><form action="https://evil.example/steal"><input type="password" name="pw"><button type="submit">Sign in</button></form>';
