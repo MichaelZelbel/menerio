@@ -16,6 +16,7 @@ import { Loader2, Brain, FileText, Upload, Copy, Check, Sparkles } from "lucide-
 import { BRAND } from "@/lib/brand";
 import { functionErrorMessage } from "@/lib/function-error";
 import { copyToClipboard, COPY_FAILED_MESSAGE } from "@/lib/clipboard";
+import { importFileProblem, NOTHING_TO_IMPORT_MESSAGE } from "@/lib/import-file";
 
 const AI_MEMORY_PROMPT = `I'm setting up a personal knowledge system called ${BRAND.name}. Please check your memory and conversation history for everything you know about me — my role, projects, preferences, key people, decisions, and recurring topics. Organize it into categories: People, Projects, Preferences, Decisions, Professional context, Personal context. Present each item as a clear standalone statement. I'll save these to my system.`;
 
@@ -169,7 +170,12 @@ export function ImportMigrate() {
     setLoading: (v: boolean) => void,
     setResult: (v: ImportResult) => void
   ) {
-    if (!user || items.length === 0) return;
+    if (!user) return;
+    if (items.length === 0) {
+      // Pressing the button must never end in silence.
+      toast({ variant: "destructive", title: "Nothing to import", description: NOTHING_TO_IMPORT_MESSAGE });
+      return;
+    }
     setLoading(true);
     setProgress(0);
     setProgressTotal(items.length);
@@ -243,13 +249,12 @@ export function ImportMigrate() {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Clear the field so choosing the same file again (after fixing it) still starts an import.
+    e.target.value = "";
     if (!file) return;
-    if (!file.name.endsWith(".txt") && !file.name.endsWith(".md")) {
-      toast({ variant: "destructive", title: "Invalid file", description: "Only .txt and .md files are supported." });
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast({ variant: "destructive", title: "File too large", description: "Maximum 5MB." });
+    const problem = importFileProblem(file);
+    if (problem) {
+      toast({ variant: "destructive", ...problem });
       return;
     }
     const text = await file.text();
