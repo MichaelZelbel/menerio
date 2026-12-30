@@ -145,4 +145,22 @@ DO $$BEGIN
   RAISE EXCEPTION 'assertion missed a renamed admin rule';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'Admin read access left on user content:%' THEN RAISE; END IF; END;
 END $$;
+-- Phase 3: the four columns go, but not while one of them still holds something.
+UPDATE public.profiles SET avatar_url='https://example.test/face.jpg' WHERE id='b0000000-0000-0000-0000-000000000002';
+\set ON_ERROR_STOP off
+\ir ../supabase/migrations/20261008100000_privacy_cleanup_columns.sql
+\set ON_ERROR_STOP on
+CREATE TEMP VIEW dropped_columns AS SELECT count(*) AS n FROM information_schema.columns
+ WHERE table_schema='public' AND (table_name, column_name) IN (('profiles','avatar_url'),
+  ('moderation_review_queue','content_snapshot'),('moderation_review_queue','ai_reason'),('moderation_events','flagged_content'));
+DO $$BEGIN
+ IF (SELECT n FROM dropped_columns) <> 4 THEN RAISE EXCEPTION 'a column that still held a value was dropped'; END IF;
+END $$;
+UPDATE public.profiles SET avatar_url=NULL;
+\ir ../supabase/migrations/20261008100000_privacy_cleanup_columns.sql
+DO $$BEGIN
+ IF (SELECT n FROM dropped_columns) <> 0 THEN RAISE EXCEPTION 'privacy cleanup left a column'; END IF;
+ IF (SELECT count(*) FROM public.moderation_review_queue) <> 1 THEN RAISE EXCEPTION 'privacy cleanup lost a queue row'; END IF;
+ INSERT INTO public.moderation_review_queue(user_id,item_id) VALUES ('b0000000-0000-0000-0000-000000000002','d0000000-0000-0000-0000-000000000006');
+END $$;
 \echo 'admin privacy: all assertions passed'

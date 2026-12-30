@@ -193,7 +193,7 @@ function AIReviewQueueTab() {
   };
 
   const reReview = async (id: string) => {
-    const { error } = await supabase.from("moderation_review_queue").update({ status: "pending", retry_count: 0, reviewed_at: null, ai_category: null, ai_confidence: null, ai_reason: null }).eq("id", id);
+    const { error } = await supabase.from("moderation_review_queue").update({ status: "pending", retry_count: 0, reviewed_at: null, ai_category: null, ai_confidence: null }).eq("id", id);
     if (error) {
       showToast.error("Failed to reset the item");
       return;

@@ -2312,7 +2312,6 @@ export type Database = {
           action: string
           category: string | null
           created_at: string
-          flagged_content: string | null
           id: string
           item_id: string | null
           item_type: string
@@ -2325,7 +2324,6 @@ export type Database = {
           action: string
           category?: string | null
           created_at?: string
-          flagged_content?: string | null
           id?: string
           item_id?: string | null
           item_type: string
@@ -2338,7 +2336,6 @@ export type Database = {
           action?: string
           category?: string | null
           created_at?: string
-          flagged_content?: string | null
           id?: string
           item_id?: string | null
           item_type?: string
@@ -2353,8 +2350,6 @@ export type Database = {
         Row: {
           ai_category: string | null
           ai_confidence: number | null
-          ai_reason: string | null
-          content_snapshot: string | null
           created_at: string
           id: string
           item_id: string
@@ -2367,8 +2362,6 @@ export type Database = {
         Insert: {
           ai_category?: string | null
           ai_confidence?: number | null
-          ai_reason?: string | null
-          content_snapshot?: string | null
           created_at?: string
           id?: string
           item_id: string
@@ -2381,8 +2374,6 @@ export type Database = {
         Update: {
           ai_category?: string | null
           ai_confidence?: number | null
-          ai_reason?: string | null
-          content_snapshot?: string | null
           created_at?: string
           id?: string
           item_id?: string
@@ -3749,7 +3740,6 @@ export type Database = {
       }
       profiles: {
         Row: {
-          avatar_url: string | null
           bio: string | null
           created_at: string
           display_name: string | null
@@ -3760,7 +3750,6 @@ export type Database = {
           website: string | null
         }
         Insert: {
-          avatar_url?: string | null
           bio?: string | null
           created_at?: string
           display_name?: string | null
@@ -3771,7 +3760,6 @@ export type Database = {
           website?: string | null
         }
         Update: {
-          avatar_url?: string | null
           bio?: string | null
           created_at?: string
           display_name?: string | null

@@ -21,6 +21,15 @@ describe("profile pictures are gone", () => {
     expect(offenders).toEqual([]);
   });
 
+  // The columns that held copies of private text go with the picture column
+  // (20261008100000); a request that names one of them would fail.
+  it("no app code or server function names a dropped moderation column", () => {
+    const offenders = [...files("src"), ...files("supabase/functions")]
+      .filter((f) => !f.replace(/\\/g, "/").includes("__tests__"))
+      .filter((f) => /\b(avatar_url|content_snapshot|flagged_content|ai_reason)\b/.test(readFileSync(f, "utf8")));
+    expect(offenders).toEqual([]);
+  });
+
   it("account deletion no longer lists the avatars bucket", () => {
     expect([...USER_STORAGE_BUCKETS]).toEqual(["note-attachments"]);
   });
