@@ -101,10 +101,11 @@ function setup(rows: Row[], botTokenOwners: Record<string, string> = {}) {
   return { call, inserts, fetch };
 }
 
-const capture = (text: string) => ({
+const capture = (text: string, permissions = "32") => ({
   type: 2,
   application_id: "app-A",
   guild_id: "guild-A",
+  member: { permissions },
   data: { name: "capture", options: [{ name: "thought", value: text }] },
 });
 
@@ -155,6 +156,16 @@ describe("discord-capture: which account an interaction belongs to", () => {
     const pong = await setup([ownerRow]).call({ type: 1, application_id: "app-A" }, owner.privateKey);
     expect(pong.status).toBe(200);
     expect(await pong.json()).toEqual({ type: 1 });
+  });
+
+  it("takes a note only from someone who manages the server, not from any member", async () => {
+    // Send messages and use commands; everything but managing; administrator.
+    for (const [permissions, saved] of [["2147485696", 0], [String(~(0x8n | 0x20n) & ((1n << 53n) - 1n)), 0], ["8", 1]] as const) {
+      const x = setup([ownerRow]);
+      const body = await (await x.call(capture("hello", permissions), owner.privateKey)).json();
+      expect(x.inserts).toHaveLength(saved);
+      expect(body.data.content).toMatch(saved ? /Captured/ : /manages this server/);
+    }
   });
 
   it("refuses a forged /capture", async () => {

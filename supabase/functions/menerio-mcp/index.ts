@@ -601,13 +601,16 @@ async function resyncWikiLinksForCurrentUser(pageId: string, content: string) {
 async function resolveOrCreateContactsByName(names: string[]) {
   const contacts: any[] = [];
   for (const name of uniqueStrings(names)) {
-    const { data: existing } = await supabase
+    // The name as it is written: unescaped, "%" was the first person in the
+    // list. And a failed read is not "nobody of that name", which made a double.
+    const { data: existing, error: readErr } = await supabase
       .from("contacts")
       .select("id, name, relationship")
       .eq("user_id", getCurrentUserId())
       .is("merged_into", null)
-      .ilike("name", name)
+      .ilike("name", escapeLike(name))
       .limit(1);
+    if (readErr) throw new Error(`Could not look up '${name}': ${readErr.message}`);
     if (existing?.[0]) {
       contacts.push(existing[0]);
       continue;

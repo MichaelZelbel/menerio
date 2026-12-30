@@ -331,8 +331,7 @@ export async function pullGithubConnection(client: DbClient, userId: string, ghC
 
       const localChangedSinceSync = syncEntry.synced_at && new Date(note.updated_at) > new Date(syncEntry.synced_at);
 
-      if (localChangedSinceSync) {
-        // CONFLICT
+      const markConflict = async () => {
         await serviceClient
           .from("github_sync_log")
           .update({
@@ -348,6 +347,10 @@ export async function pullGithubConnection(client: DbClient, userId: string, ghC
         syncByNoteId.set(note.id, { ...syncEntry, sync_status: "conflict", github_sha: remoteFile.sha });
         results.conflicts++;
         results.details.push({ path, action: "conflict", noteId: note.id });
+      };
+
+      if (localChangedSinceSync) {
+        await markConflict();
       } else {
         // Safe to import remote
         try {
@@ -365,19 +368,22 @@ export async function pullGithubConnection(client: DbClient, userId: string, ghC
 
           const tags = frontmatterTags(fm);
 
-          const { data: updatedNote } = await serviceClient.from("notes").update({
+          const { data: updatedNote, error: updateErr } = await serviceClient.from("notes").update({
             title: (fm.title as string) || note.title,
             content: noteContent,
             folder_path: filePathToFolderPath(path, basePath),
             metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
             tags: tags.length > 0 ? tags : undefined,
-          }).eq("id", note.id).eq("user_id", userId).select("updated_at").maybeSingle();
+          }).eq("id", note.id).eq("user_id", userId).eq("updated_at", note.updated_at).select("updated_at").maybeSingle();
+          if (updateErr) throw new Error(updateErr.message);
+          // Edited while the file was being fetched: both sides changed.
+          if (!updatedNote) { await markConflict(); continue; }
 
           // The trigger stamped updated_at on that write. Record the sync as of
           // that exact instant, so the push step below sees "not changed since
           // sync" and leaves the file alone. Any clock we picked ourselves could
           // land before the database's, and the note would read as edited.
-          const syncedAt = updatedNote?.updated_at || new Date().toISOString();
+          const syncedAt = updatedNote.updated_at;
           const pulledEntry = {
             ...syncEntry,
             github_sha: remoteFile.sha,

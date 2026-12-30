@@ -86,10 +86,13 @@ Deno.serve(async (req: Request) => {
     const topics = Array.isArray(meta.topics) ? meta.topics as string[] : [];
 
     // Load contacts for alias resolution.
-    const { data: contacts } = await supabase
+    const { data: contacts, error: contactsErr } = await supabase
       .from("contacts")
       .select("id, name, aliases")
       .eq("user_id", userId);
+    // Read as "no people" it left every shared-person edge out of the keep-set
+    // below, and they were deleted.
+    if (contactsErr) throw new Error(`Could not load people: ${contactsErr.message}`);
     const myTitle = note.title || "";
     const aliasMap = buildAliasMap((contacts || []) as Contact[]);
 

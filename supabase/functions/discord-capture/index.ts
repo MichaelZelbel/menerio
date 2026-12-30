@@ -118,6 +118,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
             name: "capture",
             description: "Capture a thought to your Menerio brain",
             type: 1, // CHAT_INPUT
+            default_member_permissions: "32", // Discord offers it only to people who manage the server
             options: [
               {
                 name: "thought",
@@ -272,6 +273,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
               content: "❌ /capture only works in the Discord server linked in Menerio (Settings → Integrations → Discord).",
               flags: 64,
             },
+          });
+        }
+
+        // And in that server only someone who manages it. Whoever linked the bot
+        // has that right (Discord asks for it), a member who joined later has
+        // not, and each note goes straight into the owner's private notes.
+        const MANAGE_SERVER = 0x8n | 0x20n; // Administrator, Manage Server
+        if ((BigInt(interaction.member?.permissions ?? 0) & MANAGE_SERVER) === 0n) {
+          return json({
+            type: 4,
+            data: { content: "❌ Only someone who manages this server can capture notes into the linked account.", flags: 64 },
           });
         }
 

@@ -143,6 +143,25 @@ describe("github-sync-pull push step", () => {
     expect(tables.github_sync_log[0].sync_status).toBe("conflict");
   });
 
+  it("keeps an edit made while the file was being fetched, and calls it a conflict", async () => {
+    const gh = fakeGithub({ "Plan.md": { text: fileOf("n1", "remote edit"), sha: "sha-remote" } });
+    const tables = {
+      github_connections: [connection("bidirectional")],
+      notes: [note("n1", "Plan", "as synced", "2026-09-01T00:00:00Z")],
+      github_sync_log: [log("log-1", "n1", "Plan.md", "sha-old", "2026-09-02T00:00:00Z")],
+    };
+    const fetchFile = gh.fetch;
+    gh.fetch = async (url, init) => {
+      if (String(url).includes("/contents/")) Object.assign(tables.notes[0], { content: "typed just now", updated_at: "2026-09-05T00:00:00Z" });
+      return fetchFile(url, init);
+    };
+    const r = await (await load("github-sync-pull", tables, gh))();
+    expect(tables.notes[0].content).toBe("typed just now");
+    expect(r.body).toMatchObject({ conflicts: 1, pulled: 0 });
+    expect(gh.writes()).toEqual([]);
+    expect(tables.github_sync_log[0].sync_status).toBe("conflict");
+  });
+
   it("gives two notes with the same title two files", async () => {
     const gh = fakeGithub({});
     const tables = {
@@ -271,6 +290,27 @@ describe("github-import-vault", () => {
     expect(r.body.imported).toBe(1);
     expect(tables.notes[0]).toMatchObject({ title: "Idea", folder_path: "Projects" });
     expect(tables.github_sync_log[0]).toMatchObject({ github_path: "Projects/Idea.md", note_id: tables.notes[0].id });
+  });
+
+  it("takes a file without an id for the note at the same place, never for one of the same name elsewhere", async () => {
+    for (const skip_existing of [true, false]) {
+      const gh = fakeGithub({ "Work/Notes.md": { text: "from work" }, "Home/Notes.md": { text: "from home" }, "Old/Moved.md": { text: "moved text" } });
+      const tables = {
+        github_connections: [connection("bidirectional")],
+        notes: [
+          { ...note("n-home", "Notes", "mine at home", "2026-09-02T00:00:00Z"), folder_path: "Home" },
+          { ...note("n-moved", "Moved", "mine", "2026-09-02T00:00:00Z"), folder_path: "New" },
+        ] as Row[],
+        github_sync_log: [{ ...log("log-1", "n-moved", "Old/Moved.md", "s1", "2026-09-03T00:00:00Z"), entity_type: "note" }] as Row[],
+      };
+      const invoke = await load("github-import-vault", tables, gh);
+      const r = await invoke({ action: "import", skip_existing });
+      expect(tables.notes).toHaveLength(3);
+      const work = tables.notes.find((n) => n.folder_path === "Work")!;
+      expect(String(work.content)).toContain("from work");
+      expect(String(tables.notes.find((n) => n.id === "n-home")!.content)).toContain(skip_existing ? "mine at home" : "from home");
+      expect(r.body.results.find((x: Row) => x.path === "Old/Moved.md")).toMatchObject({ status: skip_existing ? "skipped" : "updated", noteId: "n-moved" });
+    }
   });
 
   it("leaves out the folders the dialog unticked", async () => {

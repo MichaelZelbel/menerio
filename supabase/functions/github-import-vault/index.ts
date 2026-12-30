@@ -247,22 +247,35 @@ Deno.serve(async (req) => {
       // unpaged select stops at 1,000 rows, and past that a re-imported vault
       // duplicated every note it could not see by title, and a note carrying
       // its Menerio id failed with a primary-key error instead of updating.
-      const existingNotes = await selectAllRows<{ id: string; title: string | null }>((from, to) =>
+      const existingNotes = await selectAllRows<{ id: string; title: string | null; folder_path: string | null }>((from, to) =>
         serviceClient
           .from("notes")
-          .select("id, title")
+          .select("id, title, folder_path")
           .eq("user_id", userId)
           .eq("is_trashed", false)
           .order("id")
           .range(from, to),
       );
 
-      const existingTitleMap = new Map<string, string>();
-      const existingIdSet = new Set<string>();
-      for (const n of existingNotes) {
-        existingTitleMap.set(String(n.title ?? "").toLowerCase(), n.id);
-        existingIdSet.add(n.id);
-      }
+      // The note a file without a Menerio id belongs to: the one this very file
+      // was synced with, else the one with this title in this folder. By title
+      // alone, "Notes.md" of one folder overwrote "Notes" of another, or was
+      // never imported because the other one existed.
+      const syncedFiles = await selectAllRows<{ note_id: string | null; github_path: string | null }>((from, to) =>
+        serviceClient
+          .from("github_sync_log")
+          .select("note_id, github_path")
+          .eq("user_id", userId)
+          .eq("entity_type", "note")
+          .order("id")
+          .range(from, to),
+      );
+      const placeOf = (folder: string | null, title: string) => `${folder ?? ""}\n${title}`.toLowerCase();
+      const existingIdSet = new Set(existingNotes.map((n) => n.id));
+      const noteAtPlace = new Map(existingNotes.map((n) => [placeOf(n.folder_path, n.title ?? ""), n.id]));
+      const noteOfFile = new Map(
+        syncedFiles.filter((f) => f.note_id && existingIdSet.has(f.note_id)).map((f) => [f.github_path, f.note_id as string]),
+      );
 
       const results: { path: string; status: string; noteId?: string; error?: string }[] = [];
       const importedTitleToId = new Map<string, string>();
@@ -291,10 +304,11 @@ Deno.serve(async (req) => {
             }
           }
 
-          const existingByTitle = existingTitleMap.get(title.toLowerCase());
-          if (!fmId && existingByTitle && skip_existing) {
-            results.push({ path: file.path, status: "skipped", noteId: existingByTitle });
-            importedTitleToId.set(title, existingByTitle);
+          const folder = filePathToFolderPath(file.path, vaultBasePath(vaultPath));
+          const known = noteOfFile.get(file.path) ?? noteAtPlace.get(placeOf(folder, title));
+          if (!fmId && known && skip_existing) {
+            results.push({ path: file.path, status: "skipped", noteId: known });
+            importedTitleToId.set(title, known);
             continue;
           }
 
@@ -331,7 +345,7 @@ Deno.serve(async (req) => {
             // note sat at the top level, and the first export after an edit
             // wrote its file to the vault root and deleted the original, so
             // editing in Menerio emptied the user's Obsidian folders.
-            folder_path: filePathToFolderPath(file.path, vaultBasePath(vaultPath)),
+            folder_path: folder,
             metadata,
             tags: [...new Set(tags)],
             source_app: "obsidian",
@@ -358,14 +372,13 @@ Deno.serve(async (req) => {
             }
             noteId = fmId;
             results.push({ path: file.path, status: "updated", noteId });
-          } else if (!fmId && existingByTitle && !skip_existing) {
-            // Update by title match
-            const { error: updateErr } = await serviceClient.from("notes").update(noteData).eq("id", existingByTitle).eq("user_id", userId);
+          } else if (!fmId && known && !skip_existing) {
+            const { error: updateErr } = await serviceClient.from("notes").update(noteData).eq("id", known).eq("user_id", userId);
             if (updateErr) {
               results.push({ path: file.path, status: "error", error: updateErr.message });
               continue;
             }
-            noteId = existingByTitle;
+            noteId = known;
             results.push({ path: file.path, status: "updated", noteId });
           } else {
             // Insert new

@@ -183,14 +183,22 @@ async function importFile(conn: Conn, file: DriveFile): Promise<string> {
   }
 
   const filename = `${file.name.replace(/\.[^.]+$/, "")}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
-  await admin.from("note_attachments").insert({
+  // The note shows the file by this name and finds it through this row. Without
+  // it the import counted as done and the note held a picture that never opens.
+  const { data: attachment, error: attErr } = await admin.from("note_attachments").insert({
     user_id: conn.user_id,
     filename,
     storage_path: storagePath,
     size_bytes: bytes.byteLength,
     mime_type: file.mimeType,
     source: "google_drive",
-  });
+  }).select("id").single();
+  if (attErr || !attachment) {
+    console.error("attachment insert failed", attErr);
+    await admin.storage.from("note-attachments").remove([storagePath]).catch(() => {});
+    await recordImport(conn.user_id, file, "failed", null, `Attachment could not be saved: ${attErr?.message}`);
+    return "failed";
+  }
 
   const body = [`![[${filename}]]`, "", `*Imported from Google Drive: ${file.name}*`].join("\n");
 
@@ -210,6 +218,7 @@ async function importFile(conn: Conn, file: DriveFile): Promise<string> {
 
   if (noteErr || !note) {
     console.error("note insert failed", noteErr);
+    await admin.from("note_attachments").delete().eq("id", attachment.id);
     await admin.storage.from("note-attachments").remove([storagePath]).catch(() => {});
     await recordImport(conn.user_id, file, "failed", null, `Note creation failed: ${noteErr?.message}`);
     return "failed";

@@ -18,7 +18,9 @@ import DOMPurify from "dompurify";
  */
 
 const FORBID_TAGS = ["form", "button", "textarea", "select", "option", "optgroup", "datalist", "fieldset", "style", "link", "meta", "base", "dialog"];
-const FORBID_ATTR = ["action", "formaction", "form", "autofocus"];
+// `class` too: the app's own stylesheet is loaded, and `fixed inset-0 bg-background`
+// lays a note over the whole page as well as an inline style would.
+const FORBID_ATTR = ["action", "formaction", "form", "autofocus", "class"];
 const ALLOWED_STYLE = new Set(["color", "background-color", "text-align"]);
 // Declarations whose value could fetch or run something are refused whatever the property.
 const UNSAFE_STYLE_VALUE = /url\s*\(|expression\s*\(|javascript:|@import|var\s*\(/i;

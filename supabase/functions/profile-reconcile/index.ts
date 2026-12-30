@@ -41,6 +41,7 @@ import {
   RELATIONSHIP_ADJUDICATION_VERSION,
 } from "../_shared/relationship-adjudicator.ts";
 import { selectAllRows } from "../_shared/paged-select.ts";
+import { personIsOpen } from "../_shared/mc-visibility.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -124,14 +125,12 @@ async function reconcileUser(db: any, userId: string) {
   // deleted and its facts moved onto the owner.
   const normalizeName = (value: string) => value.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
   const selfNames = new Set<string>();
-  const selfDisplay = normalizeName(selfName);
-  if (selfDisplay.length >= 2) selfNames.add(selfDisplay);
-  for (const row of aliasRows) {
-    const alias = String(row.alias || "").trim();
+  for (const alias of [selfName, ...aliasRows.map((row) => String(row.alias || "").trim())]) {
     const normalized = normalizeName(alias);
-    // Only full-name aliases fold a contact. A first name ("Mike") is shared
-    // with friends: folding on it deleted a real friend called Mike and filed
-    // his facts under the owner, with no review. Pronouns are not names either.
+    // Only a full name folds a contact. A first name ("Mike") is shared with
+    // friends: folding on it deleted a real friend called Mike and filed his
+    // facts under the owner, with no review. Pronouns are not names either. The
+    // display name is held to the same rule: most people enter only a first name.
     if (normalized.length >= 4 && /\s/.test(alias)) selfNames.add(normalized);
   }
   const selfDuplicateIds = new Set<string>();
@@ -310,6 +309,9 @@ async function reconcileUser(db: any, userId: string) {
     priorKeeps.filter((e) => e.source_note_id).map((e) => quoteKey(e.source_note_id, e.source_quote)),
   );
 
+  const isOpen = await personIsOpen(db, userId);
+  const openEnd = (type: string, id: string | null) => type === "self" || isOpen({ contact_id: id });
+
   for (const rel of candidates) {
     // Manual rows and legacy rows are the user's own history. They are shown
     // as-is and are never deleted or re-judged by a sweep; the user confirms or
@@ -337,7 +339,7 @@ async function reconcileUser(db: any, userId: string) {
 
     const { data: sourceNote } = await db
       .from("notes")
-      .select("id, title, content")
+      .select("id, title, content, ai_readable")
       .eq("id", rel.evidence_note_id)
       .eq("user_id", userId)
       .maybeSingle();
@@ -347,6 +349,13 @@ async function reconcileUser(db: any, userId: string) {
       continue;
     }
 
+
+    // Judging shows both names and the quote to a model. For a person or a note
+    // the owner keeps from AI the row stays as it is, unjudged.
+    if (sourceNote.ai_readable !== true || !openEnd(rel.source_type, rel.source_id) || !openEnd(rel.target_type, rel.target_id)) {
+      verified.push(rel);
+      continue;
+    }
 
     if (llmBudget <= 0) break;
     llmBudget -= 1;
