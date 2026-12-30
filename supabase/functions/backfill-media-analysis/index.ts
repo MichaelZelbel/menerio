@@ -90,6 +90,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           .select("id, content")
           .eq("user_id", user.id)
           .eq("is_trashed", false)
+          .eq("ai_visibility", "visible")
           .order("id")
           .range(from, to),
       500,

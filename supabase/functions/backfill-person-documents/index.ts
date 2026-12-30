@@ -14,6 +14,7 @@
 // POST { limit?: number = 25, dry_run?: boolean = false, target_user_id?: string }
 // → { scanned, updated, skipped, failures, balance_remaining }
 
+import { selectAllRows } from "../_shared/paged-select.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getEmbeddingWithCredits } from "../_shared/llm-credits.ts";
 
@@ -67,14 +68,24 @@ Deno.serve(async (req) => {
 
     // Only long-term documents are embedded at all, and only those still missing
     // a vector. Re-running this is safe and picks up where it stopped.
+    const missing = await selectAllRows<{ id: string; person_id: string }>((from, to) => admin
+      .from("person_documents")
+      .select("id, person_id")
+      .eq("user_id", userId)
+      .eq("memory_type", "long_term")
+      .is("embedding", null)
+      .order("created_at", { ascending: false }).order("id")
+      .range(from, to));
+    // What is written about a person hidden from AI is sent to no model.
+    const hidden = new Set((await selectAllRows<{ id: string }>((from, to) => admin
+      .from("contacts").select("id").eq("user_id", userId)
+      .or("is_sensitive.eq.true,ai_visibility.neq.visible").order("id").range(from, to)))
+      .map((c) => c.id));
     const { data: candidates, error: selErr } = await admin
       .from("person_documents")
       .select("id, title, content")
       .eq("user_id", userId)
-      .eq("memory_type", "long_term")
-      .is("embedding", null)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+      .in("id", missing.filter((d) => !hidden.has(d.person_id)).slice(0, limit).map((d) => d.id));
 
     if (selErr) return json({ error: selErr.message }, 500);
 

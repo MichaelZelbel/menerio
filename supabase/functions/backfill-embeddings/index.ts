@@ -59,6 +59,7 @@ Deno.serve(async (req) => {
       .select("id, title, content, embedding")
       .eq("user_id", userId)
       .eq("is_trashed", false)
+      .eq("ai_visibility", "visible")
       .is("embedding", null)
       .order("created_at", { ascending: false })
       .limit(limit);

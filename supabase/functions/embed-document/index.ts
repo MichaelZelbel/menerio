@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
 
     const { data: doc, error: docError } = await supabase
       .from("person_documents")
-      .select("id, title, content, user_id, memory_type")
+      .select("id, title, content, user_id, memory_type, person_id")
       .eq("id", documentId)
       .eq("user_id", user.id)
       .single();
@@ -42,6 +42,19 @@ Deno.serve(async (req) => {
 
     const textToEmbed = `${doc.title}\n\n${doc.content}`.trim();
     if (!textToEmbed) return json({ error: "Document has no content to embed" }, 400);
+
+    // What is written about a person hidden from AI is sent to no model. The
+    // old index would describe the old text, so it goes.
+    const { data: person, error: personError } = await supabase
+      .from("contacts").select("is_sensitive, ai_visibility")
+      .eq("id", doc.person_id).eq("user_id", user.id).maybeSingle();
+    if (personError) throw personError;
+    if (!person || person.is_sensitive || person.ai_visibility !== "visible") {
+      const { error: clearError } = await supabase.from("person_documents")
+        .update({ embedding: null, embedding_updated_at: null }).eq("id", documentId).eq("user_id", user.id);
+      if (clearError) throw clearError;
+      return json({ success: true, skipped: "hidden_from_ai" });
+    }
 
     const openRouterKey = Deno.env.get("OPENROUTER_API_KEY");
     if (!openRouterKey) throw new Error("OPENROUTER_API_KEY not configured");

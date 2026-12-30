@@ -2434,6 +2434,31 @@ async function processInBackground(lease: NoteAILease, authHeader: string) {
     throw error;
   }
 }
+/**
+ * The search index of a note that no model may read. Text that did not change
+ * keeps the index it has, so the owner's own search still finds the note by
+ * meaning. Changed text would need a model for a new one: the old index is
+ * dropped and the note is found by its words until it is visible to AI again.
+ */
+async function keepIndexWithoutAI(lease: NoteAILease, fullText: string) {
+  const note = lease.snapshot;
+  const needsModel = new Error("hidden from AI");
+  try {
+    const kept = await embedAndStoreNoteChunks(
+      supabase, OPENROUTER_API_KEY, note.user_id, lease.note_id, note.title, fullText, "process-note",
+      { runPaid: () => Promise.reject(needsModel), replaceChunks: (rows) => noteJobs.replaceChunks(lease, rows) },
+    );
+    return { count: kept.chunkCount, truncated: kept.truncated, failures: 0 };
+  } catch (error) {
+    if (error !== needsModel) throw error;
+  }
+  await noteJobs.replaceChunks(lease, []);
+  // A version that counts as finished is not indexed again, so going back to
+  // it (an undo, then "visible to AI") would leave the note without an index.
+  const { error } = await supabase.from("note_ai_completions").delete().eq("job_id", lease.id);
+  if (error) throw error;
+  return { count: 0, truncated: false, failures: 0 };
+}
 async function processCapturedSnapshot(lease: NoteAILease, authHeader: string) {
   // While go-live has paused every fact writer (plan B1), the note is not
   // processed at all: its job is parked and claimed again after the pause.
@@ -2461,7 +2486,20 @@ async function processCapturedSnapshot(lease: NoteAILease, authHeader: string) {
     }
 
     if (fullText.split(/\s+/).filter(Boolean).length < MIN_WORDS_FOR_PROCESSING) {
+      // The text is gone, so its search index goes too. Kept, the index went on
+      // answering assistants with what the user had deleted from the note.
+      await noteJobs.replaceChunks(lease, []);
       await noteJobs.applyNote(lease, { finish: true, processedHash: contentHash });
+      return;
+    }
+
+    // Hidden from AI means no model at all: not for tags, not for the search
+    // index, and not once more because the click on "Hide from AI" queued it.
+    if (aiHidden) {
+      await noteJobs.applyNote(lease, {
+        metadata: { chunking: await keepIndexWithoutAI(lease, fullText) },
+        processedHash: contentHash, finish: true,
+      });
       return;
     }
     // Pre-check balance before making any LLM calls
@@ -2562,7 +2600,7 @@ async function processCapturedSnapshot(lease: NoteAILease, authHeader: string) {
     }
 
     // Restricted sources remain searchable, but cannot cause any derivative effects.
-    if (aiHidden || !shouldExtractFacts(note.source_app) || note.extract_facts === false) {
+    if (!shouldExtractFacts(note.source_app) || note.extract_facts === false) {
       await noteJobs.applyNote(lease, { metadata: { ...metadata, chunking: chunkInfo }, embedding,
         processedHash: contentHash, finish: true });
       return;
