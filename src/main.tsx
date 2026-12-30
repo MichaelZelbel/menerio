@@ -3,7 +3,11 @@ import { registerSW } from "virtual:pwa-register";
 import App from "./App.tsx";
 import { BRAND } from "@/lib/brand";
 import { createGhostShellHealer } from "@/lib/ghost-shell";
+import { supabase } from "@/integrations/supabase/client";
+import { installFunctionsOwnSentence } from "@/lib/function-error-install";
 import "./index.css";
+
+installFunctionsOwnSentence(supabase);
 
 // Activate the brand's theme tokens before first paint. Production builds of
 // non-default brands also bake this class into index.html at build time; this

@@ -88,6 +88,10 @@ export function Chat({ personId, personName, conversationContext }: ChatProps) {
         queryClient.invalidateQueries({ queryKey: ["note-folders"] });
       }
     } catch (error: any) {
+      // Give the text back: the person typed it, and nothing was answered.
+      setMessages((prev) => prev.slice(0, -1));
+      setInput(userMessage);
+      setAttachments(currentAttachments);
       toast({ variant: "destructive", title: "Chat failed", description: userErrorMessage(error, "Please try again.") });
     } finally {
       setLoading(false);
