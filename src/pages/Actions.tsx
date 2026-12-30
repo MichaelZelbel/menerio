@@ -278,7 +278,9 @@ export default function Actions() {
         <div>
           <h1 className="text-2xl font-display font-bold">Actions</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {items.filter((i) => i.status !== "done").length} open · {items.filter((i) => i.status === "done").length} done
+            {isLoading || (itemsFailed && !itemsData)
+              ? "\u00a0"
+              : `${items.filter((i) => i.status !== "done").length} open · ${items.filter((i) => i.status === "done").length} done`}
           </p>
         </div>
         <div className="flex items-center gap-2">

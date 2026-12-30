@@ -227,7 +227,7 @@ export default function People() {
             <div className="flex items-center gap-1.5">
               <Users className="h-4 w-4" /> People
             </div>
-            {!loadFailed && <span className="text-[10px] font-normal text-muted-foreground">{people.length} of {total}{searchQuery.trim() ? " matches" : " people"}</span>}
+            {!loadFailed && !peopleQuery.isPending && <span className="text-[10px] font-normal text-muted-foreground">{people.length} of {total}{searchQuery.trim() ? " matches" : " people"}</span>}
           </div>
           <Button
             variant="ghost"

@@ -92,3 +92,11 @@ describe("TimelinePage edit", () => {
     expect(screen.queryByText("No moments yet")).not.toBeInTheDocument();
   });
 });
+
+describe("TimelinePage count", () => {
+  it("does not claim '0 moments shown' before the moments are loaded", async () => {
+    renderPage();
+    expect(screen.queryByText(/0 moments shown/)).toBeNull();
+    expect(await screen.findByText("1 moment shown")).toBeInTheDocument();
+  });
+});
