@@ -29,6 +29,9 @@ type Opts = {
   insertError?: boolean;
   modelReply?: string;
   runChatThrows?: boolean;
+  env?: Record<string, string | undefined>;
+  /** The connected_apps rows, for requests that name one with ?app=. */
+  apps?: { id: string; user_id: string; app_name: string; is_active: boolean; permissions: Record<string, unknown> }[];
 };
 
 function setup(opts: Opts = {}) {
@@ -39,8 +42,19 @@ function setup(opts: Opts = {}) {
   const replies: string[] = [];
   const db = {
     from(table: string) {
-      if (table !== "notes") throw new Error(`unexpected table ${table}`);
       const filters: Array<[string, unknown]> = [];
+      if (table === "connected_apps") {
+        const lookup = {
+          select: () => lookup,
+          eq: (c: string, v: unknown) => (filters.push([c, v]), lookup),
+          maybeSingle: async () => ({
+            data: (opts.apps ?? []).find((a) => filters.every(([c, v]) => a[c as keyof typeof a] === v)) ?? null,
+            error: null,
+          }),
+        };
+        return lookup;
+      }
+      if (table !== "notes") throw new Error(`unexpected table ${table}`);
       const q: any = {
         select: () => q,
         eq: (c: string, v: unknown) => (filters.push([c, v]), q),
@@ -91,18 +105,21 @@ function setup(opts: Opts = {}) {
     throw new Error(`unexpected import in ingest-thought: ${spec}`);
   };
   runInNewContext(code, {
-    require, Request, Response, TextEncoder, console, fetch, crypto: globalThis.crypto,
-    Deno: { env: { get: (k: string) => ENV[k] }, serve: (fn: typeof handler) => { handler = fn; } },
+    require, Request, Response, URL, TextEncoder, console, fetch, crypto: globalThis.crypto,
+    Deno: { env: { get: (k: string) => ({ ...ENV, ...opts.env })[k] }, serve: (fn: typeof handler) => { handler = fn; } },
   });
 
-  const call = (text: string, headers: Record<string, string> = {}, ts = "1727600000.000100", secret = ENV.SLACK_SIGNING_SECRET) => {
+  const call = (
+    text: string, headers: Record<string, string> = {}, ts = "1727600000.000100", secret = ENV.SLACK_SIGNING_SECRET,
+    query = "", channel = "C-CAPTURE",
+  ) => {
     const body = JSON.stringify({
       type: "event_callback",
-      event: { type: "message", channel: "C-CAPTURE", user: "U1", text, ts },
+      event: { type: "message", channel, user: "U1", text, ts },
     });
     const stamp = String(Math.floor(Date.now() / 1000));
     const sig = "v0=" + createHmac("sha256", secret).update(`v0:${stamp}:${body}`).digest("hex");
-    return handler(new Request("https://example.test/ingest-thought", {
+    return handler(new Request(`https://example.test/ingest-thought${query}`, {
       method: "POST",
       headers: { "X-Slack-Request-Timestamp": stamp, "X-Slack-Signature": sig, ...headers },
       body,
@@ -110,6 +127,51 @@ function setup(opts: Opts = {}) {
   };
   return { call, order, inserts, updates, replies, runChat };
 }
+
+describe("ingest-thought (who may write)", () => {
+  const app = {
+    id: "11111111-1111-4111-8111-111111111111",
+    user_id: "bob",
+    app_name: "slack",
+    is_active: true,
+    permissions: { signing_secret: "bobs-secret", bot_token: "xoxb-bob", channel_id: "C-BOB" },
+  };
+  const NAMED = `?app=${app.id}`;
+
+  it("refuses every message while no signing secret is set", async () => {
+    const x = setup({ env: { SLACK_SIGNING_SECRET: undefined } });
+    expect((await x.call("written by a stranger")).status).toBe(401);
+    expect((await x.call("t", { "X-Slack-Signature": "", "X-Slack-Request-Timestamp": "" })).status).toBe(401);
+    expect(x.inserts).toHaveLength(0);
+    expect(x.runChat).not.toHaveBeenCalled();
+  });
+
+  it("refuses a message without a signature or with a wrong one", async () => {
+    const x = setup();
+    expect((await x.call("t", { "X-Slack-Signature": "" })).status).toBe(401);
+    expect((await x.call("t", {}, undefined, "wrong")).status).toBe(401);
+    expect(x.inserts).toHaveLength(0);
+  });
+
+  it("saves a message to the person whose own connection the address names", async () => {
+    const x = setup({ apps: [app] });
+    expect((await x.call("Bob's thought", {}, undefined, "bobs-secret", NAMED, "C-BOB")).status).toBe(200);
+    expect(x.inserts).toHaveLength(1);
+    expect(x.inserts[0]).toMatchObject({ user_id: "bob", content: "Bob's thought" });
+  });
+
+  it("does not accept another app's secret, another channel or a connection that is off", async () => {
+    const x = setup({ apps: [app] });
+    expect((await x.call("t", {}, undefined, ENV.SLACK_SIGNING_SECRET, NAMED, "C-BOB")).status).toBe(401);
+    expect((await x.call("t", {}, undefined, "bobs-secret", NAMED, "C-CAPTURE")).status).toBe(200);
+    expect((await x.call("t", {}, undefined, "bobs-secret", "?app=not-an-id", "C-BOB")).status).toBe(401);
+    const off = setup({ apps: [{ ...app, is_active: false }] });
+    expect((await off.call("t", {}, undefined, "bobs-secret", NAMED, "C-BOB")).status).toBe(401);
+    const old = setup({ apps: [{ ...app, permissions: { bot_token: "xoxb-bob", channel_id: "C-BOB" } }] });
+    expect((await old.call("t", {}, undefined, "", NAMED, "C-BOB")).status).toBe(401);
+    expect([...x.inserts, ...off.inserts, ...old.inserts]).toHaveLength(0);
+  });
+});
 
 describe("ingest-thought (Slack events)", () => {
   it("saves the message before any AI call and enriches it afterwards", async () => {

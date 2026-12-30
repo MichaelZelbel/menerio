@@ -9,11 +9,66 @@ import { INGEST_THOUGHT_METADATA_PROMPT } from "../_shared/llm-defaults.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY")!;
-const SLACK_BOT_TOKEN = Deno.env.get("SLACK_BOT_TOKEN")!;
-const SLACK_CAPTURE_CHANNEL = Deno.env.get("SLACK_CAPTURE_CHANNEL")!;
-const BRAIN_OWNER_USER_ID = Deno.env.get("BRAIN_OWNER_USER_ID")!;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+/** Whose notes a request may write to, and the Slack app it must come from. */
+type SlackConnection = {
+  userId: string;
+  signingSecret: string;
+  botToken: string;
+  channel: string;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The connection a request is for, or null when there is none to verify it
+ * against. `?app=<id>` names the Slack connection a person saved in Settings;
+ * without it the request is for the one connection set in the function's own
+ * secrets.
+ *
+ * Until 2026-12-30 only the second kind existed, so what anybody else saved in
+ * Settings was never read and their messages arrived nowhere. And while
+ * SLACK_SIGNING_SECRET was unset the signature was not checked at all: whoever
+ * knew the address and the channel id could write notes into the owner's brain
+ * and spend the owner's AI credits. A connection without a signing secret is
+ * now no connection.
+ */
+async function loadConnection(appId: string | null): Promise<SlackConnection | null> {
+  let conn: { userId?: unknown; signingSecret?: unknown; botToken?: unknown; channel?: unknown };
+  if (appId !== null) {
+    if (!UUID_RE.test(appId)) return null;
+    const { data, error } = await supabase
+      .from("connected_apps")
+      .select("user_id, permissions")
+      .eq("id", appId)
+      .eq("app_name", "slack")
+      .eq("is_active", true)
+      .maybeSingle();
+    // Not "no such connection": Slack retries a 500, and a 401 as well, but
+    // only the first says that the fault is here.
+    if (error) throw error;
+    if (!data) return null;
+    const p = (data.permissions ?? {}) as Record<string, unknown>;
+    conn = { userId: data.user_id, signingSecret: p.signing_secret, botToken: p.bot_token, channel: p.channel_id };
+  } else {
+    conn = {
+      userId: Deno.env.get("BRAIN_OWNER_USER_ID"),
+      signingSecret: Deno.env.get("SLACK_SIGNING_SECRET"),
+      botToken: Deno.env.get("SLACK_BOT_TOKEN"),
+      channel: Deno.env.get("SLACK_CAPTURE_CHANNEL"),
+    };
+  }
+  const { userId, signingSecret, botToken, channel } = conn;
+  if (typeof userId !== "string" || !userId || typeof signingSecret !== "string" || !signingSecret) return null;
+  return {
+    userId,
+    signingSecret,
+    botToken: typeof botToken === "string" ? botToken : "",
+    channel: typeof channel === "string" ? channel : "",
+  };
+}
 
 /**
  * The most message text the metadata call reads, process-note's budget for
@@ -52,10 +107,11 @@ async function verifySlackSignature(
   return mismatch === 0;
 }
 
-async function replyInSlack(channel: string, threadTs: string, text: string): Promise<void> {
+async function replyInSlack(botToken: string, channel: string, threadTs: string, text: string): Promise<void> {
+  if (!botToken) return;
   await fetch("https://slack.com/api/chat.postMessage", {
     method: "POST",
-    headers: { "Authorization": `Bearer ${SLACK_BOT_TOKEN}`, "Content-Type": "application/json" },
+    headers: { "Authorization": `Bearer ${botToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ channel, thread_ts: threadTs, text }),
   });
 }
@@ -66,33 +122,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // exact bytes, so we cannot use req.json() first.
     const rawBody = await req.text();
 
-    // Verify the request actually came from Slack. Gated on SLACK_SIGNING_SECRET:
-    // when it's set we reject unsigned/forged/replayed requests (this endpoint
-    // has verify_jwt = false, so without this anyone who knows the URL + capture
-    // channel id could inject notes into the owner's brain and drain credits).
-    // When the secret is not yet configured we log loudly and continue, so the
-    // capture flow never silently breaks.
-    const signingSecret = Deno.env.get("SLACK_SIGNING_SECRET");
-    if (signingSecret) {
-      const timestamp = req.headers.get("X-Slack-Request-Timestamp") || "";
-      const signature = req.headers.get("X-Slack-Signature") || "";
-      if (!timestamp || !signature) {
-        return new Response("unauthorized", { status: 401 });
-      }
-      // Replay protection: reject requests whose timestamp is more than 5 minutes old.
-      const ageSeconds = Math.abs(Date.now() / 1000 - Number(timestamp));
-      if (!Number.isFinite(ageSeconds) || ageSeconds > 60 * 5) {
-        return new Response("unauthorized", { status: 401 });
-      }
-      const valid = await verifySlackSignature(signingSecret, timestamp, rawBody, signature);
-      if (!valid) {
-        return new Response("unauthorized", { status: 401 });
-      }
-    } else {
-      console.warn(
-        "[ingest-thought] SLACK_SIGNING_SECRET is not set — skipping Slack signature verification. " +
-        "Set it in the edge-function secrets to reject spoofed/forged webhook requests.",
-      );
+    // The request must come from the Slack app of the connection it names. This
+    // endpoint has verify_jwt = false, so the signature is the only thing that
+    // keeps strangers from writing notes here. No signing secret, no entry.
+    const timestamp = req.headers.get("X-Slack-Request-Timestamp") || "";
+    const signature = req.headers.get("X-Slack-Signature") || "";
+    if (!timestamp || !signature) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    // Replay protection: reject requests whose timestamp is more than 5 minutes old.
+    const ageSeconds = Math.abs(Date.now() / 1000 - Number(timestamp));
+    if (!Number.isFinite(ageSeconds) || ageSeconds > 60 * 5) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    const conn = await loadConnection(new URL(req.url).searchParams.get("app"));
+    if (!conn) {
+      console.error("[ingest-thought] refused: no active Slack connection with a signing secret for this address");
+      return new Response("unauthorized", { status: 401 });
+    }
+    if (!(await verifySlackSignature(conn.signingSecret, timestamp, rawBody, signature))) {
+      return new Response("unauthorized", { status: 401 });
     }
 
     const body = JSON.parse(rawBody);
@@ -108,7 +157,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // Only process real user messages in the capture channel
     if (!event || event.type !== "message" || event.subtype || event.bot_id
-        || event.channel !== SLACK_CAPTURE_CHANNEL) {
+        || !conn.channel || event.channel !== conn.channel) {
       return new Response("ok", { status: 200 });
     }
 
@@ -137,7 +186,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const { data: already } = await supabase
         .from("notes")
         .select("id")
-        .eq("user_id", BRAIN_OWNER_USER_ID)
+        .eq("user_id", conn.userId)
         .eq("metadata->>slack_ts", messageTs)
         .limit(1);
       if (already && already.length > 0) return new Response("ok", { status: 200 });
@@ -151,7 +200,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const { data: saved, error: saveErr } = await supabase
       .from("notes")
       .insert({
-        user_id: BRAIN_OWNER_USER_ID,
+        user_id: conn.userId,
         content: messageText,
         title,
         metadata: { source: "slack", slack_ts: messageTs },
@@ -165,15 +214,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
       // minutes) and the retry saves it, so the channel only hears about a
       // failure that no retry is left to repair.
       if (retryNum >= 3) {
-        await replyInSlack(channel, messageTs, "❌ Could not save this note. Please send it again.");
+        await replyInSlack(conn.botToken, channel, messageTs, "❌ Could not save this note. Please send it again.");
       }
       return new Response("error", { status: 500 });
     }
 
-    // Check credit balance for the brain owner
-    const balance = await checkBalance(supabase, BRAIN_OWNER_USER_ID);
+    // Check credit balance of the connection's owner
+    const balance = await checkBalance(supabase, conn.userId);
     if (!balance.allowed) {
-      await replyInSlack(channel, messageTs, "⚠️ AI credits exhausted. Note saved without AI processing.");
+      await replyInSlack(conn.botToken, channel, messageTs, "⚠️ AI credits exhausted. Note saved without AI processing.");
       return new Response("ok", { status: 200 });
     }
 
@@ -185,11 +234,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const [embResult, chatResult] = await Promise.all([
         // A failed embedding no longer throws away the metadata answer that
         // was already paid for (and the other way round is caught below).
-        getEmbeddingWithCredits(supabase, OPENROUTER_API_KEY, BRAIN_OWNER_USER_ID, "ingest-thought", messageText)
+        getEmbeddingWithCredits(supabase, OPENROUTER_API_KEY, conn.userId, "ingest-thought", messageText)
           .catch(() => null),
         runChat({
           db: supabase,
-          userId: BRAIN_OWNER_USER_ID,
+          userId: conn.userId,
           callSite: "ingest-thought.metadata",
           messages: [{ role: "user", content: messageText.slice(0, MAX_AI_INPUT_CHARS) }],
           defaults: {
@@ -240,7 +289,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (Array.isArray(meta.action_items) && meta.action_items.length > 0)
       confirmation += `\nAction items: ${meta.action_items.join("; ")}`;
 
-    await replyInSlack(channel, messageTs, confirmation);
+    await replyInSlack(conn.botToken, channel, messageTs, confirmation);
 
     return new Response("ok", { status: 200 });
   } catch (err) {

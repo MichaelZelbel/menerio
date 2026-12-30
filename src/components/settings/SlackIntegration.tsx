@@ -37,6 +37,7 @@ export function SlackIntegration() {
   const { user } = useAuth();
   const [botToken, setBotToken] = useState("");
   const [channelId, setChannelId] = useState("");
+  const [signingSecret, setSigningSecret] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -46,8 +47,12 @@ export function SlackIntegration() {
   // Slack's Event Subscriptions call this URL without a user session. It must
   // be ingest-thought (answers the url_verification challenge and checks the
   // Slack signature); slack-capture requires a signed-in user's token, so
-  // Slack's verification against it always failed.
-  const captureUrl = `https://${projectRef}.supabase.co/functions/v1/ingest-thought`;
+  // Slack's verification against it always failed. `app` names this person's
+  // own connection: without it the function reads the values of one fixed
+  // account, and nothing saved here was ever used (until 2026-12-30).
+  const captureUrl = connected && appId
+    ? `https://${projectRef}.supabase.co/functions/v1/ingest-thought?app=${appId}`
+    : null;
 
   // Load existing config. Keyed on the id, not the user object: a new object
   // for the same account (a token refresh on returning to the tab) must not
@@ -72,7 +77,8 @@ export function SlackIntegration() {
         setAppId(d.id);
         setBotToken((perms?.bot_token as string) || "");
         setChannelId((perms?.channel_id as string) || "");
-        setConnected(!!perms?.bot_token);
+        setSigningSecret((perms?.signing_secret as string) || "");
+        setConnected(!!(perms?.bot_token && perms?.channel_id && perms?.signing_secret));
       }
       setLoading(false);
     })();
@@ -80,11 +86,18 @@ export function SlackIntegration() {
 
   const handleSave = async () => {
     if (!user) return;
+    // One missing value and no message arrives: say so instead of "Connected".
+    const complete = !!(botToken.trim() && channelId.trim() && signingSecret.trim());
+    if (!complete) {
+      showToast.error("Slack needs all three: the bot token, the signing secret and the channel ID");
+      return;
+    }
     setSaving(true);
     try {
       const permissions = {
         bot_token: botToken.trim(),
         channel_id: channelId.trim(),
+        signing_secret: signingSecret.trim(),
         can_push_notes: true,
         can_receive_patches: false,
       };
@@ -92,7 +105,7 @@ export function SlackIntegration() {
       if (appId) {
         const { error } = await supabase
           .from("connected_apps" as any)
-          .update({ permissions, is_active: !!botToken.trim() })
+          .update({ permissions, is_active: true })
           .eq("id", appId);
         if (error) throw error;
       } else {
@@ -113,7 +126,7 @@ export function SlackIntegration() {
         if (error) throw error;
         if (data) setAppId((data as any).id);
       }
-      setConnected(!!botToken.trim());
+      setConnected(true);
       showToast.success("Slack integration saved");
     } catch {
       showToast.error("Failed to save Slack settings");
@@ -144,6 +157,7 @@ export function SlackIntegration() {
     }
     setBotToken("");
     setChannelId("");
+    setSigningSecret("");
     setConnected(false);
     showToast.success("Slack disconnected");
   };
@@ -201,21 +215,37 @@ export function SlackIntegration() {
                   </div>
                 </li>
                 <li>
+                  <strong>Install to Workspace</strong> and copy the <strong>Bot User OAuth Token</strong>
+                </li>
+                <li>
+                  Go to <strong>Basic Information</strong> → App Credentials and copy the <strong>Signing Secret</strong>. It is how Menerio knows that a message really comes from your Slack app
+                </li>
+                <li>
+                  Get the <strong>Channel ID</strong>: right-click on the channel → "View channel details" → copy the ID at the bottom
+                </li>
+                <li>
+                  Enter the three values below and press <strong>Save</strong>
+                </li>
+                <li>
                   Go to <strong>Event Subscriptions</strong> → Enable Events → Set Request URL:
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <code className="text-[10px] bg-muted px-2 py-1 rounded break-all">{captureUrl}</code>
-                    <Button aria-label="Copy URL"
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 shrink-0"
-                      onClick={async () => {
-                        if (await copyToClipboard(captureUrl)) showToast.success("URL copied");
-                        else showToast.error(COPY_FAILED_MESSAGE);
-                      }}
-                    >
-                      <Copy className="h-3 w-3" />
-                    </Button>
-                  </div>
+                  {captureUrl ? (
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <code className="text-[10px] bg-muted px-2 py-1 rounded break-all">{captureUrl}</code>
+                      <Button aria-label="Copy URL"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 shrink-0"
+                        onClick={async () => {
+                          if (await copyToClipboard(captureUrl)) showToast.success("URL copied");
+                          else showToast.error(COPY_FAILED_MESSAGE);
+                        }}
+                      >
+                        <Copy className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs">Your own address appears here after you save.</p>
+                  )}
                 </li>
                 <li>
                   Under <strong>Subscribe to bot events</strong>, add:
@@ -225,10 +255,7 @@ export function SlackIntegration() {
                   </div>
                 </li>
                 <li>
-                  <strong>Install to Workspace</strong> and copy the <strong>Bot User OAuth Token</strong>
-                </li>
-                <li>
-                  Get the <strong>Channel ID</strong>: right-click on the channel → "View channel details" → copy the ID at the bottom
+                  Invite the bot to the channel: type <code className="text-[10px] bg-muted px-1 rounded">/invite</code> and the name of your app there
                 </li>
               </ol>
             </AccordionContent>
@@ -247,6 +274,16 @@ export function SlackIntegration() {
               value={botToken}
               onChange={(e) => setBotToken(e.target.value)}
               placeholder="xoxb-..."
+              className="font-mono text-sm"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="slack-signing-secret" className="text-xs">Signing Secret</Label>
+            <Input
+              id="slack-signing-secret"
+              type="password"
+              value={signingSecret}
+              onChange={(e) => setSigningSecret(e.target.value)}
               className="font-mono text-sm"
             />
           </div>

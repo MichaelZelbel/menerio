@@ -1747,7 +1747,7 @@ Unit tests run with `npm test`. Real SQL tests require an explicitly supplied di
 - **Objective:** Validate the Slack capture flow
 - **Preconditions:** Slack workspace allows the configured bot
 - **Steps:**
-  1. Save the Slack bot token and channel ID in `/dashboard/settings` → Slack, and point Slack's Event Subscriptions at the URL shown there (the `ingest-thought` function)
+  1. Save the Slack bot token, signing secret and channel ID in `/dashboard/settings` → Slack, and point Slack's Event Subscriptions at the URL shown there after saving (the `ingest-thought` function with `?app=<your connection>`)
   2. Send a message in the configured capture channel
 - **Expected Outcome:** Note is created with `metadata.source = 'slack'`.
 

@@ -116,7 +116,11 @@ function allZeroUpToRange(ip: Uint8Array, from: number, to: number): boolean {
 }
 
 export function isBlockedHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, ""); // strip IPv6 brackets
+  const h = host.toLowerCase()
+    .replace(/^\[|\]$/g, "") // strip IPv6 brackets
+    // "localhost." is the same name as "localhost", written with the root dot;
+    // every comparison below is without it.
+    .replace(/\.+$/, "");
   if (!h) return true;
   if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
   if (h === "metadata.google.internal" || h === "instance-data") return true;

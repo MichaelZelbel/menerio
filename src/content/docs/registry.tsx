@@ -449,7 +449,7 @@ const messagingIntegrations: DocPage = {
       <p>Connect a Telegram bot to capture messages directly into Menerio as notes. Set up your bot token in <strong>Settings → Telegram</strong>, pair it with a code, and start forwarding messages.</p>
 
       <h2 id="slack">Slack</h2>
-      <p>Send messages to a Slack channel and have them appear as notes in Menerio. Configure your Slack workspace connection in <strong>Settings → Slack</strong>.</p>
+      <p>Send messages to a Slack channel and have them appear as notes in Menerio. Set it up in <strong>Settings → Slack</strong> with your Slack app's bot token, its signing secret and the channel ID. After you save, the page shows the address your Slack app sends its messages to.</p>
 
       <h2 id="discord">Discord</h2>
       <p>Set up a Discord bot to capture messages from a specific channel. Configure it in <strong>Settings → Discord</strong> with your bot token, application ID, public key and server (guild) ID.</p>

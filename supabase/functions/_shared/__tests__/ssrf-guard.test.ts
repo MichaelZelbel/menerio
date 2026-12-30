@@ -29,6 +29,16 @@ describe("isBlockedHost", () => {
     }
   });
 
+  // A name may end in the root dot and still be the same name. "localhost." got
+  // past every comparison until 2026-12-30.
+  it("blocks an internal name written with a trailing dot", () => {
+    for (const h of ["localhost.", "app.localhost.", "metadata.google.internal.", "instance-data.", "printer.local.", "127.0.0.1.", "."]) {
+      expect(isBlockedHost(h), h).toBe(true);
+    }
+    expect(isSafeOutboundUrl("https://localhost./x")).toBe(false);
+    expect(isBlockedHost("example.com.")).toBe(false);
+  });
+
   it("blocks an IPv4-mapped IPv6 address pointing somewhere internal", () => {
     expect(isBlockedHost("::ffff:169.254.169.254")).toBe(true);
   });
