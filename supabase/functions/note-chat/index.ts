@@ -436,7 +436,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const { data: note, error: noteErr } = await db
         .from("notes")
         .select(
-          "id, title, content, tags, metadata, entity_type, related, structured_fields, ai_visibility"
+          "id, title, content, tags, metadata, entity_type, related, structured_fields, ai_readable"
         )
         .eq("id", note_id)
         .eq("user_id", user.id)
@@ -447,9 +447,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       // "Hidden from AI" promises the note is kept out of AI Chat. Opening the
       // chat on it sent the whole body and its OCR text to the model provider.
-      if (note.ai_visibility === "hidden")
+      if (!note.ai_readable)
         return json({
-          error: "This note is hidden from AI. Make it visible to AI to chat about it.",
+          error: "This note is hidden from AI, or about a person marked sensitive, so the chat cannot read it.",
           code: "NOTE_HIDDEN_FROM_AI",
         }, 403);
 

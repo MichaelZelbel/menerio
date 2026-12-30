@@ -35,7 +35,7 @@ async function runBackfill(userId: string, authHeader: string, body: Body) {
     .select("id, metadata, created_at")
     .eq("user_id", userId)
     .eq("is_trashed", false)
-    .eq("ai_visibility", "visible")
+    .eq("ai_readable", true)
     .order("created_at", { ascending: false })
     .limit(limit);
 

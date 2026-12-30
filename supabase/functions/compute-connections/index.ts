@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
       .from("notes")
       // No content or tags: neither is read here, and content is the note's
       // whole body, loaded after every processed note.
-      .select("id, user_id, title, metadata, embedding, ai_visibility")
+      .select("id, user_id, title, metadata, embedding, ai_readable")
       .eq("id", note_id)
       .eq("user_id", userId)
       .single();
@@ -77,7 +77,7 @@ Deno.serve(async (req: Request) => {
 
     // Skip connection computation entirely for AI-hidden notes — they must not
     // appear in the Knowledge Graph or generate suggested connections.
-    if ((note as any).ai_visibility === "hidden") {
+    if (!(note as any).ai_readable) {
       return json({ ok: true, skipped: "ai_hidden" });
     }
 
@@ -162,7 +162,7 @@ Deno.serve(async (req: Request) => {
         .select("id, title, people:metadata->people, topics:metadata->topics")
         .eq("user_id", userId)
         .eq("is_trashed", false)
-        .eq("ai_visibility", "visible")
+        .eq("ai_readable", true)
         .neq("id", note_id)
         .order("id", { ascending: true })
         .range(from, to))

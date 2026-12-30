@@ -39,10 +39,10 @@ import {
   assertWritable,
   enterVisibilityScope,
   filterVisibleNotes,
-  getSensitivePersonIds,
   redactContactList,
   redactSensitiveContact,
 } from "./_ai_visibility.ts";
+import { personIsOpen } from "../_shared/mc-visibility.ts";
 
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -487,6 +487,9 @@ async function resolveContact(params: { contact_id?: string; contact_name?: stri
   throw new Error("Pass contact_id or contact_name.");
 }
 
+const NOTE_CLOSED =
+  "This note is hidden from AI in Menerio, or it is about a person marked sensitive. Only the user can open it to assistants, in Menerio.";
+
 /**
  * A note by id, exact title or title fragment, for the graph and media tools.
  *
@@ -497,8 +500,8 @@ async function resolveContact(params: { contact_id?: string; contact_name?: stri
  * and `%` / `_` are literal. A note hidden from AI is reported as such.
  */
 async function resolveNoteRef(ref: string): Promise<{ id: string; title: string | null } | { error: string }> {
-  const base = () => supabase.from("notes").select("id, title, ai_visibility").eq("user_id", getCurrentUserId()).eq("is_trashed", false);
-  let row: { id: string; title: string | null; ai_visibility: string } | null = null;
+  const base = () => supabase.from("notes").select("id, title, ai_readable").eq("user_id", getCurrentUserId()).eq("is_trashed", false);
+  let row: { id: string; title: string | null; ai_readable: boolean } | null = null;
   const needle = ref.trim();
   const isId = looksLikeUuid(needle as unknown);
   if (isId) {
@@ -513,7 +516,7 @@ async function resolveNoteRef(ref: string): Promise<{ id: string; title: string 
     }
   }
   if (!row) return { error: `No note found matching "${ref}". Pass the note's ID from search_notes for an exact match.` };
-  if (row.ai_visibility === "hidden") return { error: "This note is hidden from AI in Menerio. Unhide it to let MCP read it." };
+  if (!row.ai_readable) return { error: NOTE_CLOSED };
   return { id: row.id, title: row.title };
 }
 
@@ -525,7 +528,7 @@ async function visibleNoteTitles(ids: string[]): Promise<Map<string, string>> {
     .select("id, title")
     .eq("user_id", getCurrentUserId())
     .eq("is_trashed", false)
-    .eq("ai_visibility", "visible")
+    .eq("ai_readable", true)
     .in("id", ids);
   if (error) throw new Error(`Could not load note titles: ${error.message}`);
   return new Map((data || []).map((n: { id: string; title: string | null }) => [n.id, n.title || "Untitled"]));
@@ -896,10 +899,16 @@ async function hybridSearchNotes(query: string, limit: number, threshold: number
         const { data: rows } = await supabase
           .from("notes")
           .select("id, title, content, metadata, tags, created_at, updated_at, ai_visibility, source_app, source_id")
+          .eq("user_id", getCurrentUserId())
+          .eq("ai_readable", true)
           .in("id", ids);
-        for (const r of (rows || []) as any[]) {
-          const ex = byNote.get(r.id);
-          if (ex) byNote.set(r.id, { ...r, ...ex, content: r.content });
+        // Only what came back may be shown: a failed read used to leave the
+        // excerpts of hidden notes in the answer.
+        const readable = new Map(((rows || []) as any[]).map((r) => [r.id, r]));
+        for (const [id, ex] of byNote) {
+          const r = readable.get(id);
+          if (r) byNote.set(id, { ...r, ...ex, content: r.content });
+          else byNote.delete(id);
         }
       }
       semanticResults = Array.from(byNote.values())
@@ -1052,6 +1061,7 @@ async function searchLexiconPages(query: string, limit: number): Promise<any[]> 
   const { data } = await textSearch(["title", "slug", "content"], q, limit, (where) => where(supabase
     .from("wiki_pages")
     .select("slug, title, page_type, summary, source_count, updated_at")
+    .eq("ai_readable", true)
     .eq("user_id", getCurrentUserId()))
     .order("updated_at", { ascending: false })
     .limit(limit), "slug");
@@ -1142,7 +1152,7 @@ server.registerTool(
     try {
       let q = supabase
         .from("notes")
-        .select("id, title, content, metadata, tags, created_at, updated_at, ai_visibility, is_trashed, source_app")
+        .select("id, title, content, metadata, tags, created_at, updated_at, ai_readable, is_trashed, source_app")
         .eq("user_id", getCurrentUserId());
       // "Exact title", case-insensitive: `%` and `_` in a title are literal.
       q = isUuid(note) ? q.eq("id", note) : q.ilike("title", escapeLike(note));
@@ -1152,8 +1162,8 @@ server.registerTool(
       if (error) return { content: [{ type: "text" as const, text: `Error: ${error.message}` }], isError: true };
       const row = (data || [])[0];
       if (!row) return { content: [{ type: "text" as const, text: `No note found matching "${note}".` }] };
-      if (row.ai_visibility === "hidden") {
-        return { content: [{ type: "text" as const, text: "This note is hidden from AI in Menerio. Unhide it to let MCP read or edit it." }] };
+      if (!row.ai_readable) {
+        return { content: [{ type: "text" as const, text: NOTE_CLOSED }] };
       }
       const m = (row.metadata || {}) as Record<string, unknown>;
       const parts: string[] = [];
@@ -1470,7 +1480,7 @@ server.registerTool(
           .select("metadata, created_at")
           .eq("is_trashed", false)
           .eq("user_id", getCurrentUserId())
-          .eq("ai_visibility", "visible")
+          .eq("ai_readable", true)
           .order("created_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, to)
@@ -2313,7 +2323,7 @@ server.registerTool(
           .select("id, title, metadata")
           .eq("user_id", getCurrentUserId())
           .eq("is_trashed", false)
-          .eq("ai_visibility", "visible")
+          .eq("ai_readable", true)
           .in("id", allClusterIds.slice(i, i + 200));
         if (notesErr) throw new Error(notesErr.message);
         for (const n of notes || []) noteMap.set(n.id, n);
@@ -2631,9 +2641,10 @@ async function deriveUserRelationships(userId: string): Promise<{
     //    assertions. Keep it bounded — most recent 500 notes.
     const { data: notes } = await supabase
       .from("notes")
-      .select("id, title, content, ai_visibility, is_trashed")
+      .select("id, title, content, is_trashed")
       .eq("user_id", userId)
       .eq("is_trashed", false)
+      .eq("ai_readable", true)
       .order("updated_at", { ascending: false })
       .limit(500);
 
@@ -2652,7 +2663,6 @@ async function deriveUserRelationships(userId: string): Promise<{
     ];
 
     for (const n of (notes || []) as any[]) {
-      if (n.ai_visibility === "hidden") continue;
       const content = String(n.content || "");
       if (!content) continue;
 
@@ -2768,7 +2778,7 @@ server.registerTool(
           .select("id, title, content")
           .eq("user_id", getCurrentUserId())
           .eq("is_trashed", false)
-          .eq("ai_visibility", "visible")
+          .eq("ai_readable", true)
           .in("id", noteIds);
         for (const n of notes || []) {
           noteMap.set(n.id, { title: n.title, content: n.content });
@@ -2847,6 +2857,7 @@ server.registerTool(
         const request = where(supabase
           .from("wiki_pages")
           .select("slug, title, page_type, summary, source_count, updated_at")
+          .eq("ai_readable", true)
           .eq("user_id", getCurrentUserId()))
           .order("updated_at", { ascending: false })
           .limit(safeLimit);
@@ -2872,6 +2883,7 @@ server.registerTool(
       const { data: page, error } = await supabase
         .from("wiki_pages")
         .select("id, slug, title, page_type, summary, content, source_count, created_at, updated_at")
+        .eq("ai_readable", true)
         .eq("user_id", getCurrentUserId())
         .eq("slug", slug)
         .maybeSingle();
@@ -2885,7 +2897,7 @@ server.registerTool(
         .eq("wiki_page_id", page.id);
       const noteIds = (sourceRows || []).map((row: any) => row.note_id).filter(Boolean);
       const { data: sourceNotes } = noteIds.length
-        ? await supabase.from("notes").select("id, title, created_at, updated_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_visibility", "visible").in("id", noteIds)
+        ? await supabase.from("notes").select("id, title, created_at, updated_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_readable", true).in("id", noteIds)
         : { data: [] };
 
       const { data: backlinks } = await supabase
@@ -2895,7 +2907,7 @@ server.registerTool(
         .eq("target_page_id", page.id);
       const backlinkIds = [...new Set((backlinks || []).map((link: any) => link.source_page_id).filter(Boolean))];
       const { data: backlinkPages } = backlinkIds.length
-        ? await supabase.from("wiki_pages").select("slug, title, page_type, summary").eq("user_id", getCurrentUserId()).in("id", backlinkIds)
+        ? await supabase.from("wiki_pages").select("slug, title, page_type, summary").eq("ai_readable", true).eq("user_id", getCurrentUserId()).in("id", backlinkIds)
         : { data: [] };
 
       return jsonTool({ ...page, source_notes: sourceNotes || [], backlinks: backlinkPages || [] });
@@ -2968,6 +2980,7 @@ server.registerTool(
       const { data: existing, error: fetchError } = await supabase
         .from("wiki_pages")
         .select("id, slug, title, page_type, summary, content")
+        .eq("ai_readable", true)
         .eq("user_id", getCurrentUserId())
         .eq("slug", slug)
         .maybeSingle();
@@ -3063,13 +3076,15 @@ server.registerTool("get_group", { title: "Get Group", description: "Get a Group
       supabase.from("action_items").select("id, content, status, priority, due_date, contact_id, metadata").eq("user_id", getCurrentUserId()).eq("status", "open").eq("metadata->>group_id", group.id).order("created_at", { ascending: false }).limit(20),
       supabase.from("group_briefings").select("briefing_markdown, generated_at, period_days").eq("user_id", getCurrentUserId()).eq("group_id", group.id).order("generated_at", { ascending: false }).limit(1),
     ]);
+    const isOpen = await personIsOpen(supabase, getCurrentUserId());
+    const members = (memberships || []).filter(isOpen);
     let notes: any[] = [];
     if (include_notes) {
       // Notes mentioning ANY member. `contains({ people: names })` asked for
       // notes mentioning EVERY member at once, so a group of two or more
       // almost always came back with no related notes. One query per name
       // (at most 20), merged, newest ten, and only notes visible to AI.
-      const names = [...new Set((memberships || []).map((m: { contacts?: { name?: string } | null }) => m.contacts?.name).filter(Boolean))].slice(0, 20) as string[];
+      const names = [...new Set(members.map((m: { contacts?: { name?: string } | null }) => m.contacts?.name).filter(Boolean))].slice(0, 20) as string[];
       const perName = await Promise.all(names.map(async (name) => {
         let nq = supabase.from("notes").select("id, title, content, created_at, metadata, ai_visibility").eq("user_id", getCurrentUserId()).eq("is_trashed", false).contains("metadata", { people: [name] }).order("created_at", { ascending: false }).limit(10);
         ({ query: nq } = await applyVisibility(nq, "notes", supabase, getCurrentUserId()));
@@ -3085,7 +3100,8 @@ server.registerTool("get_group", { title: "Get Group", description: "Get a Group
         .slice(0, 10)
         .map(({ ai_visibility: _v, ...n }) => n);
     }
-    return jsonTool({ group, members: memberships || [], recent_interactions: interactions || [], open_next_steps: actions || [], latest_briefing: briefings?.[0] || null, related_notes: notes });
+    const closed = (memberships || []).length - members.length;
+    return jsonTool({ group, members, ...(closed ? { members_hidden_from_ai: closed } : {}), recent_interactions: (interactions || []).filter(isOpen), open_next_steps: (actions || []).filter(isOpen), latest_briefing: briefings?.[0] || null, related_notes: notes });
   } catch (err: unknown) {
     return { content: [{ type: "text" as const, text: `Error: ${(err as Error).message}` }], isError: true };
   }
@@ -3214,9 +3230,10 @@ server.registerTool("suggest_group_next_step", { title: "Suggest Group Next Step
     const { data: membership, error: membershipError } = await supabase.from("contact_group_memberships").select("*, contact_groups:group_id(*), contacts:contact_id(*)").eq("id", membership_id).eq("user_id", getCurrentUserId()).maybeSingle();
     if (membershipError) throw new Error(membershipError.message);
     if (!membership) throw new Error("Membership not found");
+    if (!(await personIsOpen(supabase, getCurrentUserId()))(membership)) throw new Error("This person is hidden from AI in Menerio. Nothing was sent to the model.");
     const [{ data: interactions }, { data: notes }] = await Promise.all([
       supabase.from("contact_interactions").select("type, summary, interaction_date, group_id, action_items").eq("user_id", getCurrentUserId()).eq("contact_id", (membership as any).contact_id).order("interaction_date", { ascending: false }).limit(5),
-      supabase.from("notes").select("title, content, created_at, metadata").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_visibility", "visible").contains("metadata", { people: [(membership as any).contacts?.name] }).order("created_at", { ascending: false }).limit(3),
+      supabase.from("notes").select("title, content, created_at, metadata").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_readable", true).contains("metadata", { people: [(membership as any).contacts?.name] }).order("created_at", { ascending: false }).limit(3),
     ]);
     const { content, credits, today } = await runGroupAi("group-ai.next_step", GROUP_NEXT_STEP_PROMPT, { group: (membership as any).contact_groups, person: (membership as any).contacts, interactions: interactions || [], notes: (notes || []).map(noteText) }, [], true);
     const parsed = parseModelJson<Record<string, any>>(content);
@@ -3242,7 +3259,8 @@ server.registerTool("generate_group_briefing", { title: "Generate Group Briefing
       supabase.from("contact_interactions").select("interaction_date, type, summary, contact_id, group_id").eq("user_id", getCurrentUserId()).eq("group_id", group.id).gte("interaction_date", since).order("interaction_date", { ascending: false }),
       supabase.from("action_items").select("content, status, priority, due_date, contact_id, metadata").eq("user_id", getCurrentUserId()).eq("metadata->>group_id", group.id).order("created_at", { ascending: false }),
     ]);
-    const { content: briefing, credits } = await runGroupAi("group-ai.briefing", GROUP_BRIEFING_PROMPT, { group, period_days: days, memberships: memberships || [], interactions: interactions || [], actions: actions || [] }, [`The briefing covers the last ${days} day(s), since ${since}; say so rather than calling it a week when it is not seven days. Judge which members are stale from last_movement_at against today's date above.`], false);
+    const isOpen = await personIsOpen(supabase, getCurrentUserId());
+    const { content: briefing, credits } = await runGroupAi("group-ai.briefing", GROUP_BRIEFING_PROMPT, { group, period_days: days, memberships: (memberships || []).filter(isOpen), interactions: (interactions || []).filter(isOpen), actions: (actions || []).filter(isOpen) }, [`The briefing covers the last ${days} day(s), since ${since}; say so rather than calling it a week when it is not seven days. Judge which members are stale from last_movement_at against today's date above.`], false);
     if (!briefing) throw new Error("The model returned an empty briefing. Nothing was saved; try again.");
     const generatedAt = new Date().toISOString();
     const { error } = await supabase.from("group_briefings").insert({ user_id: getCurrentUserId(), group_id: group.id, period_days: days, briefing_markdown: briefing, generated_at: generatedAt });
@@ -3260,13 +3278,13 @@ server.registerTool("add_members_from_notes", { title: "Add Members From Notes",
       supabase.from("contact_group_memberships").select("contact_id, contacts:contact_id(name)").eq("group_id", group.id).eq("user_id", getCurrentUserId()).is("archived_at", null),
       // Only people an AI may see: this list, notes field included, goes to the model.
       supabase.from("contacts").select("id, name, company, role, tags, notes, metadata").eq("user_id", getCurrentUserId()).is("merged_into", null).eq("ai_visibility", "visible").not("is_sensitive", "is", true).order("name"),
-      supabase.from("notes").select("id, title, content, metadata, created_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_visibility", "visible").order("created_at", { ascending: false }).limit(100),
+      supabase.from("notes").select("id, title, content, metadata, created_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_readable", true).order("created_at", { ascending: false }).limit(100),
     ]);
     const structuredImport = await importGroupMembersFromNotes(supabase, getCurrentUserId(), group, notes || []);
     if (structuredImport) return jsonTool({ ok: true, mode: "structured_import", ...structuredImport });
     const existingIds = new Set((memberships || []).map((m: any) => m.contact_id));
     const candidates = (contacts || []).filter((contact: any) => !existingIds.has(contact.id));
-    const { content, credits } = await runGroupAi("group-ai.suggest_members", GROUP_SUGGEST_MEMBERS_PROMPT, { group, members: (memberships || []).map((m: any) => m.contacts?.name).filter(Boolean), candidates, notes: (notes || []).map(noteText) }, [], true);
+    const { content, credits } = await runGroupAi("group-ai.suggest_members", GROUP_SUGGEST_MEMBERS_PROMPT, { group, members: (memberships || []).filter(await personIsOpen(supabase, getCurrentUserId())).map((m: any) => m.contacts?.name).filter(Boolean), candidates, notes: (notes || []).map(noteText) }, [], true);
     const parsedSuggestions = parseModelJson<{ suggestions?: unknown }>(content);
     if (!parsedSuggestions || typeof parsedSuggestions !== "object") throw new Error("The model returned no usable suggestions. Nothing was saved; try again.");
     const suggestions: any[] = Array.isArray(parsedSuggestions.suggestions) ? parsedSuggestions.suggestions : [];
@@ -3299,7 +3317,7 @@ server.registerTool("add_members_from_notes", { title: "Add Members From Notes",
 server.registerTool("preview_group_members_from_note", { title: "Preview Group Members From Note", description: "Deterministically preview people that can be imported into a Group from a matching Markdown table or numbered list note. Does not write data.", inputSchema: { group_id_or_slug: z.string() } }, async ({ group_id_or_slug }) => {
   try {
     const group = await resolveGroup(group_id_or_slug);
-    const { data: notes, error } = await supabase.from("notes").select("id, title, content, metadata, created_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_visibility", "visible").order("created_at", { ascending: false }).limit(100);
+    const { data: notes, error } = await supabase.from("notes").select("id, title, content, metadata, created_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_readable", true).order("created_at", { ascending: false }).limit(100);
     if (error) throw new Error(error.message);
     const preview = previewGroupMembersFromNotes(group, notes || []);
     return jsonTool(preview ? { ok: true, source_note: { id: preview.note.id, title: preview.note.title || "Untitled" }, parsed_rows: preview.rows.length, rows: preview.rows.slice(0, 120) } : { ok: true, source_note: null, parsed_rows: 0, rows: [] });
@@ -3311,7 +3329,7 @@ server.registerTool("preview_group_members_from_note", { title: "Preview Group M
 server.registerTool("import_group_members_from_note", { title: "Import Group Members From Note", description: "Deterministically import people into a Group from a matching Markdown table or numbered list note. Creates missing contacts, preserves rank/order, saves link/relevance/first-step metadata.", inputSchema: { group_id_or_slug: z.string() } }, async ({ group_id_or_slug }) => {
   try {
     const group = await resolveGroup(group_id_or_slug);
-    const { data: notes, error } = await supabase.from("notes").select("id, title, content, metadata, created_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_visibility", "visible").order("created_at", { ascending: false }).limit(100);
+    const { data: notes, error } = await supabase.from("notes").select("id, title, content, metadata, created_at").eq("user_id", getCurrentUserId()).eq("is_trashed", false).eq("ai_readable", true).order("created_at", { ascending: false }).limit(100);
     if (error) throw new Error(error.message);
     const result = await importGroupMembersFromNotes(supabase, getCurrentUserId(), group, notes || []);
     return jsonTool(result ? { ok: true, ...result } : { ok: false, error: "No matching structured note found" });

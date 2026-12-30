@@ -8,6 +8,7 @@ import { runWikiStage, dispatchWikiRequest, wikiIngestErrorStatus } from "../_sh
 import { shouldExtractFacts } from "../_shared/mc-source.ts";
 import { sanitizePromptText, taggedPrompt } from "../_shared/prompt-safety.ts";
 import { createKnownAddresses, withoutStrangeMedia } from "../_shared/known-addresses.ts";
+import { loadSensitivePeople, sensitivePeopleIn } from "../_shared/sensitive-people.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -476,7 +477,7 @@ async function synthesizeGroupInsights(db: any, userId: string, note: any, noteI
       .from("notes")
       .select("id, title, content, metadata, created_at, source_app")
       .eq("user_id", userId)
-      .eq("ai_visibility", "visible")
+      .eq("ai_readable", true)
       .eq("is_trashed", false)
       .gte("created_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
       .order("created_at", { ascending: false })
@@ -556,6 +557,13 @@ async function processIngest(
     await jobs.finish(job);
     return { finished: true, skipped: "note_too_short" };
   }
+  // A note about someone marked sensitive does not go into the Lexicon. By its
+  // text as well as its links: this can run before the note was linked.
+  if (sensitivePeopleIn(await loadSensitivePeople(db, userId), meaningfulText, note.metadata?.matched_people).length > 0) {
+    await logWiki(db, userId, "ingest_skipped", { reason: "sensitive_person", note_id: noteId });
+    await jobs.finish(job);
+    return { finished: true, skipped: "sensitive_person" };
+  }
 
   // The checkpoint holds the model's reply and nothing else. It used to hold
   // the user's whole Lexicon (every page's content): the 1 MB stage-result cap
@@ -569,6 +577,7 @@ async function processIngest(
       .from("wiki_pages")
       .select("slug, title, page_type, summary, content")
       .eq("user_id", userId)
+      .eq("ai_readable", true)
       .order("page_type", { ascending: true })
       .order("title", { ascending: true });
     if (pagesError) throw pagesError;

@@ -101,6 +101,7 @@ async function loadEvidence(userId: string, contactId: string) {
     .from("wiki_pages")
     .select("title, page_type, summary, content")
     .eq("user_id", userId)
+    .eq("ai_readable", true)
     .or(`page_type.eq.person,page_type.eq.entity`)
     .or(names.map((n: string) => ilikeContains("title", n)).join(","))
     .limit(5);
@@ -110,6 +111,7 @@ async function loadEvidence(userId: string, contactId: string) {
     .from("wiki_pages")
     .select("title, page_type, summary, content")
     .eq("user_id", userId)
+    .eq("ai_readable", true)
     .or(names.map((n: string) => ilikeContains("content", n)).join(","))
     .limit(10);
 
@@ -126,7 +128,7 @@ async function loadEvidence(userId: string, contactId: string) {
       .select("title, description, happened_at, status, category")
       .in("id", momentIds)
       .is("deleted_at", null)
-      .eq("ai_visibility", "visible")
+      .eq("ai_readable", true)
       .order("happened_at", { ascending: false })
       .limit(40);
     moments = data || [];
@@ -145,7 +147,7 @@ async function loadEvidence(userId: string, contactId: string) {
     .select("id, title, content, metadata, created_at")
     .eq("user_id", userId)
     .eq("is_trashed", false)
-    .eq("ai_visibility", "visible")
+    .eq("ai_readable", true)
     .or(orClauses)
     .order("created_at", { ascending: false })
     .limit(60);
@@ -155,7 +157,7 @@ async function loadEvidence(userId: string, contactId: string) {
     .select("id, title, content, metadata, created_at")
     .eq("user_id", userId)
     .eq("is_trashed", false)
-    .eq("ai_visibility", "visible")
+    .eq("ai_readable", true)
     .order("created_at", { ascending: false })
     .limit(200);
   const filteredByMatched = (matchedPeopleNotes || []).filter((n: any) => {

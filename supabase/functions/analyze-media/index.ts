@@ -602,11 +602,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // A picture or PDF in a note hidden from AI is not read by a model either.
     const { data: target, error: targetErr } = await supabase
-      .from("notes").select("ai_visibility").eq("id", note_id).eq("user_id", user.id).maybeSingle();
+      .from("notes").select("ai_readable").eq("id", note_id).eq("user_id", user.id).maybeSingle();
     if (targetErr) throw targetErr;
-    if (target?.ai_visibility === "hidden") {
+    if (target && !target.ai_readable) {
       return new Response(JSON.stringify({
-        error: "This note is hidden from AI, so its files are not read. Make the note visible to AI first.",
+        error: "This note is hidden from AI, or about a person marked sensitive, so its files are not read.",
         code: "NOTE_HIDDEN_FROM_AI",
       }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }

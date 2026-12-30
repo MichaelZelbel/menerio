@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { callJson, corsHeaders, deductFixedCredits, ensureCredits, getAuthedAdmin, isUuid, jsonResponse, noteText, taggedPrompt } from "../_shared/group-ai.ts";
+import { personIsOpen } from "../_shared/mc-visibility.ts";
 import { importGroupMembersFromNotes } from "../_shared/group-note-import.ts";
 
 const SENSITIVITY_THRESHOLDS: Record<string, number> = { low: 0.5, balanced: 0.7, strict: 0.85 };
@@ -105,8 +106,8 @@ serve(async (req) => {
     const [{ data: memberships }, { data: contacts }, { data: notes }] = await Promise.all([
       admin.from("contact_group_memberships").select("contact_id, contacts:contact_id(name)").eq("group_id", group_id).eq("user_id", userId).is("archived_at", null),
       // Candidates go into the prompt whole (notes, metadata): none hidden from AI.
-      admin.from("contacts").select("id, name, company, role, tags, notes, metadata").eq("user_id", userId).is("merged_into", null).neq("ai_visibility", "hidden").order("name"),
-      admin.from("notes").select("id, title, content, metadata, created_at, ai_visibility").eq("user_id", userId).eq("is_trashed", false).order("created_at", { ascending: false }).limit(100),
+      admin.from("contacts").select("id, name, company, role, tags, notes, metadata").eq("user_id", userId).is("merged_into", null).eq("ai_visibility", "visible").not("is_sensitive", "is", true).order("name"),
+      admin.from("notes").select("id, title, content, metadata, created_at, ai_readable").eq("user_id", userId).eq("is_trashed", false).order("created_at", { ascending: false }).limit(100),
     ]);
 
     const structuredImport = await importGroupMembersFromNotes(admin, userId, group, notes || []);
@@ -122,7 +123,7 @@ serve(async (req) => {
       { role: "system", content: "" },
       // The structured import above reads every note; a note hidden from AI never
       // reaches the model.
-      { role: "user", content: taggedPrompt({ group, members: (memberships || []).map((m: any) => m.contacts?.name).filter(Boolean), candidates, notes: (notes || []).filter((n: any) => n.ai_visibility !== "hidden").map(noteText) }) },
+      { role: "user", content: taggedPrompt({ group, members: (memberships || []).filter(await personIsOpen(admin, userId)).map((m: any) => m.contacts?.name).filter(Boolean), candidates, notes: (notes || []).filter((n: any) => n.ai_readable).map(noteText) }) },
     ]);
     const suggestions = Array.isArray(result.suggestions) ? result.suggestions : [];
     const candidateIds = new Set(candidates.map((contact: any) => contact.id));

@@ -5,12 +5,13 @@ import ts from 'typescript';
 import { replaceInsightsSection, softStructure } from '../wiki-structure';
 import { createKnownAddresses, withoutStrangeMedia } from '../known-addresses';
 import { sanitizePromptText, taggedPrompt } from '../prompt-safety';
+import { loadSensitivePeople, sensitivePeopleIn } from '../sensitive-people';
 
 function endpointFunctions(deps: Record<string, unknown> = {}) {
   const source = readFileSync('supabase/functions/wiki-ingest/index.ts', 'utf8')
     .split('serve(async')[0].replace(/^import .*;$/gm, '').replace(/^const SUPABASE_.*$/gm, '');
   const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-  const shared = { softStructure, replaceInsightsSection, sanitizePromptText, taggedPrompt, createKnownAddresses, withoutStrangeMedia, ...deps };
+  const shared = { softStructure, replaceInsightsSection, sanitizePromptText, taggedPrompt, createKnownAddresses, withoutStrangeMedia, loadSensitivePeople, sensitivePeopleIn, ...deps };
   return new Function(...Object.keys(shared), code + '; return { processIngest, synthesizeGroupInsights, mergeWithProtectedSections, validateAction };')(...Object.values(shared));
 }
 
@@ -69,6 +70,23 @@ it('group insight outputs are checkpointed and tenant scoped, never directly wri
   // Interaction summaries reach the prompt only for people an assistant may see.
   expect(orFilters.filter(([table]) => table === "contacts")).toEqual([["contacts", "ai_visibility=visible"], ["contacts", "is_sensitive.is.null,is_sensitive.eq.false"]]);
   expect(db.rpc).toHaveBeenCalledWith('checkpoint_note_ai_stage', expect.objectContaining({ _stage: 'wiki-group:g' }));
+});
+
+it('keeps a note about a sensitive person out of the Lexicon, also before it was linked to them', async () => {
+  const runChat = vi.fn();
+  const logged: any[] = [];
+  const finish = vi.fn(async () => true);
+  const db = {
+    rpc: vi.fn(async () => ({ data: [{ id: 's', name: 'Sam Hart', aliases: [] }], error: null })),
+    from: () => ({ insert: (row: any) => { logged.push(row); return Promise.resolve({ error: null }); } }),
+  };
+  const { processIngest } = endpointFunctions({ runChat, shouldExtractFacts: () => true });
+  const job = { user_id: 'u', note_id: 'n', snapshot: { title: 'Court', content: 'Sam Hart told me about the court date next week.', metadata: {}, ai_visibility: 'visible' } };
+  expect(await processIngest(db, { assertCurrent: vi.fn(), finish }, job, Date.now())).toMatchObject({ skipped: 'sensitive_person' });
+  expect(db.rpc).toHaveBeenCalledWith('ai_sensitive_people', { _user_id: 'u' });
+  expect(runChat).not.toHaveBeenCalled();
+  expect(finish).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(logged)).not.toContain('Sam');
 });
 
 it.each([{ source_app: 'godspeed' }, { ai_visibility: 'hidden' }, { is_trashed: true }])('refuses ineligible snapshots before provider access: %j', async (restriction) => {

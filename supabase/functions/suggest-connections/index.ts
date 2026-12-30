@@ -55,12 +55,12 @@ Deno.serve(async (req: Request) => {
 
     const { data: note } = await supabase
       .from("notes")
-      .select("id, title, content, metadata, embedding, ai_visibility")
+      .select("id, title, content, metadata, embedding, ai_readable")
       .eq("id", note_id)
       .eq("user_id", user.id)
       .single();
 
-    if (note && (note as any).ai_visibility === "hidden") {
+    if (note && !(note as any).ai_readable) {
       return json({ suggestions: [], skipped: "ai_hidden" });
     }
 
@@ -196,7 +196,7 @@ async function handleDailyDiscovery(userId: string) {
     .select("id, title, content, metadata, embedding")
     .eq("user_id", userId)
     .eq("is_trashed", false)
-    .eq("ai_visibility", "visible")
+    .eq("ai_readable", true)
     .not("embedding", "is", null)
     .order("updated_at", { ascending: false })
     .limit(20);

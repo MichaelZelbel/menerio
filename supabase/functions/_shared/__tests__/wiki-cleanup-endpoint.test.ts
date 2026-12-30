@@ -33,11 +33,11 @@ function setup(respond: (q: QueryLog) => { data?: unknown; error?: unknown; coun
 describe("wiki-cleanup rebuild_page", () => {
   it("leaves notes in the bin out of the rebuild prompt", async () => {
     const s = setup((q) => {
-      if (q.table === "wiki_pages" && q.has("maybeSingle")) return { data: { id: "p1", slug: "topic", title: "Topic", page_type: "concept", content: "old" } };
+      if (q.table === "wiki_pages" && q.has("maybeSingle")) return { data: { id: "p1", slug: "topic", title: "Topic", page_type: "concept", content: "old", ai_readable: true } };
       if (q.table === "wiki_pages") return ranged(q, [{ id: "p1", slug: "topic" }]);
       if (q.table === "wiki_page_sources") return { data: [
-        { note_id: "n1", notes: { id: "n1", title: "Kept", content: "Visible source text", ai_visibility: "visible", is_trashed: false } },
-        { note_id: "n2", notes: { id: "n2", title: "Binned", content: "Deleted secret text", ai_visibility: "visible", is_trashed: true } },
+        { note_id: "n1", notes: { id: "n1", title: "Kept", content: "Visible source text", ai_readable: true, is_trashed: false } },
+        { note_id: "n2", notes: { id: "n2", title: "Binned", content: "Deleted secret text", ai_readable: true, is_trashed: true } },
       ] };
       return { data: null };
     });

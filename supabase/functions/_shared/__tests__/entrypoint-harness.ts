@@ -10,6 +10,7 @@
 import { build, type Plugin } from "esbuild";
 import vm from "node:vm";
 import { webcrypto } from "node:crypto";
+import { aiReadable } from "./ai-readable.ts";
 
 // deno-lint-ignore no-explicit-any
 export type Row = Record<string, any>;
@@ -102,7 +103,12 @@ export function fakeClient(opts: FakeOptions) {
       upsert: (v: Row | Row[], o: typeof upsertOpts = {}) => { action = "upsert"; payload = Array.isArray(v) ? v : [v]; upsertOpts = o; return q; },
       update: (v: Row) => { action = "update"; patch = v; return q; },
       delete: () => { action = "delete"; return q; },
-      eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return q; },
+      eq: (k: string, v: unknown) => {
+        // A view is asked about the row of the table it shows.
+        const source = table === "world_events" ? "moments" : table;
+        filters.push(k === "ai_readable" ? (r) => aiReadable(source, r, tables) === v : (r) => r[k] === v);
+        return q;
+      },
       neq: (k: string, v: unknown) => { filters.push((r) => r[k] !== v); return q; },
       is: (k: string, v: unknown) => { filters.push((r) => (r[k] ?? null) === v); return q; },
       in: (k: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[k])); return q; },

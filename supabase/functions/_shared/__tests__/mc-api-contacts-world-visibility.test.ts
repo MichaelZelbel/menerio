@@ -141,4 +141,17 @@ describe("mc-api-world and people a key may not see", () => {
     expect(body.data.map((e: Row) => e.id).sort()).toEqual([ANNA, "e-acme"].sort());
     expect(JSON.stringify(body)).not.toContain("SECRET");
   });
+
+  it("leaves out an event a sensitive person took part in, not only one filed under them", async () => {
+    const w = await world();
+    const event = (id: string, title: string, over: Row = {}) => ({ id, user_id: USER, title, person_id: null, ai_visibility: "visible", happened_at: "2026-09-01", updated_at: "2026-09-01", ...over });
+    w.tables.world_events = [
+      event("plain", "Dinner"), event("under-sam", "SECRET-under", { person_id: SAM }),
+      event("with-sam", "SECRET-with", { person_id: ANNA }), event("hidden", "SECRET-hidden", { ai_visibility: "hidden" }),
+    ];
+    w.tables.moment_participants = [{ moment_id: "with-sam", person_id: SAM }, { moment_id: "plain", person_id: ANNA }];
+    const body = await (await w.call("mc-api-world", "GET", "/events")).json();
+    expect(body.data.map((e: Row) => e.id)).toEqual(["plain"]);
+    expect(JSON.stringify(body)).not.toContain("SECRET");
+  });
 });

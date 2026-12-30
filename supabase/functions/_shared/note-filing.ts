@@ -101,7 +101,7 @@ export async function findRelatedNotes(
     .select("id, title, source_app")
     .eq("user_id", userId)
     .eq("is_trashed", false)
-    .eq("ai_visibility", "visible")
+    .eq("ai_readable", true)
     .in("id", Array.from(best.keys()));
 
   return ((rows || []) as { id: string; title: string | null; source_app: string | null }[])

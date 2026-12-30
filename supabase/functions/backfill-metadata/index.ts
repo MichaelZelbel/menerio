@@ -80,7 +80,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .eq("user_id", user.id)
       .eq("is_trashed", false)
       // A note hidden from AI must not be sent to a model by a backfill either.
-      .eq("ai_visibility", "visible")
+      .eq("ai_readable", true)
       .or("metadata.is.null,metadata.eq.{}")
       .order("created_at", { ascending: false })
       .limit(200);

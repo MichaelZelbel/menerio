@@ -29,7 +29,7 @@ describe("wide reads in edge functions", () => {
   it("compute-connections writes edges in batches and does not load the note body", () => {
     const src = read("supabase/functions/compute-connections/index.ts");
     expect(src).toMatch(/\.upsert\(batch, \{ onConflict: "source_note_id,target_note_id,connection_type" \}\)/);
-    expect(src).toContain('.select("id, user_id, title, metadata, embedding, ai_visibility")');
+    expect(src).toContain('.select("id, user_id, title, metadata, embedding, ai_readable")');
   });
 
   it("backfill-metadata does not re-embed a note that already has a vector", () => {

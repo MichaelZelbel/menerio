@@ -37,7 +37,7 @@ async function ilikeFallback(userId: string, query: string, limit: number, calle
     .eq("is_trashed", false))
       .order("updated_at", { ascending: false })
       .limit(limit);
-    return caller === "mcp" ? qb.eq("ai_visibility", "visible") : qb;
+    return caller === "mcp" ? qb.eq("ai_readable", true) : qb;
   });
   if (error) throw error;
   return (data || []).map((n: Record<string, unknown>) => ({
@@ -172,7 +172,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
             .from("notes")
             .select("id, title, content, metadata, tags, is_favorite, is_pinned, is_trashed, trashed_at, entity_type, source_app, source_id, source_url, is_external, sync_status, structured_fields, related, created_at, updated_at, ai_visibility")
             .in("id", noteIds);
-          if (caller === "mcp") hydrateQ = hydrateQ.eq("ai_visibility", "visible");
+          if (caller === "mcp") hydrateQ = hydrateQ.eq("ai_readable", true);
           const { data: noteRows } = await hydrateQ;
           const hydratedIds = new Set((noteRows || []).map((r: any) => r.id));
           if (caller === "mcp") {

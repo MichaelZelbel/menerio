@@ -10,7 +10,6 @@ import {
   toWorldEntity,
   toWorldEvent,
 } from "../_shared/world-records.ts";
-import { selectAllRows } from "../_shared/paged-select.ts";
 
 /**
  * The World, read only, for Mission Control's `world/` folder.
@@ -28,7 +27,6 @@ import { selectAllRows } from "../_shared/paged-select.ts";
 const ACCEPTED_SCOPES = ["world", "contacts"];
 
 interface Gate {
-  sensitiveIds: string[];
   hideSensitive: boolean;
 }
 
@@ -39,25 +37,11 @@ interface Gate {
  * repository, so a redacted row is still a row somebody can read forever.
  */
 async function loadGate(supabase: any, userId: string): Promise<Gate> {
-  // Fail closed. An unread error left the sensitive list empty, and every
-  // sensitive person, with the facts and moments about them, went out to be
-  // written into a git repository. Paged: an unpaged read stops at 1,000 rows
-  // without a word, and the people past it were not filtered at all.
-  const [{ data: prefs, error: prefsError }, sensitive] = await Promise.all([
-    supabase.from("mcp_preferences").select("hide_sensitive_from_ai").eq("user_id", userId).maybeSingle(),
-    selectAllRows<{ id: string }>((from, to) =>
-      supabase.from("contacts").select("id").eq("user_id", userId).eq("is_sensitive", true).is("merged_into", null)
-        .order("id").range(from, to)),
-  ]);
+  // Fail closed: an unread error must not read as "the owner turned it off".
+  const { data: prefs, error: prefsError } = await supabase
+    .from("mcp_preferences").select("hide_sensitive_from_ai").eq("user_id", userId).maybeSingle();
   if (prefsError) throw prefsError;
-  return {
-    hideSensitive: prefs?.hide_sensitive_from_ai ?? true,
-    sensitiveIds: sensitive.map((r) => r.id),
-  };
-}
-
-function notInList(ids: string[]): string {
-  return `(${ids.join(",")})`;
+  return { hideSensitive: prefs?.hide_sensitive_from_ai ?? true };
 }
 
 Deno.serve(async (req) => {
@@ -99,7 +83,6 @@ Deno.serve(async (req) => {
 
   try {
     const gate = await loadGate(supabase, userId);
-    const hideIds = gate.hideSensitive ? gate.sensitiveIds : [];
 
     // updated_at alone is not a total order: rows touched by one bulk update
     // share it, and PostgREST may return them in a different order on the next
@@ -133,14 +116,13 @@ Deno.serve(async (req) => {
           .from("world_events")
           .select("*")
           .eq("user_id", userId)
-          .neq("ai_visibility", "hidden")
+          // Not hidden, and nobody in it is sensitive: the person it is filed
+          // under, or anyone who took part. Only the first was looked at.
+          .eq("ai_readable", true)
           .order("updated_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, to);
         if (since.value) q = q.gte("updated_at", since.value);
-        if (hideIds.length > 0) {
-          q = q.or(`person_id.is.null,person_id.not.in.${notInList(hideIds)}`);
-        }
         return q;
       }, offset, limit);
       return rows.map(toWorldEvent);

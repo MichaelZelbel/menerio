@@ -141,10 +141,10 @@ Deno.serve(async (req) => {
           .then((data) => ({ data }), () => ({ data: [] as FactRow[] }))
         : Promise.resolve({ data: [] as FactRow[] }),
       readStored
-        ? supabase.from("notes").select("title, created_at, metadata, ai_visibility").eq("user_id", user.id).eq("is_trashed", false).eq("ai_visibility", "visible").order("created_at", { ascending: false }).limit(50)
+        ? supabase.from("notes").select("title, created_at, metadata, ai_visibility").eq("user_id", user.id).eq("is_trashed", false).eq("ai_readable", true).order("created_at", { ascending: false }).limit(50)
         : Promise.resolve({ data: [] }),
       readStored
-        ? supabase.from("moments").select("title, description, happened_at, impact_level, status, person_id, ai_visibility").eq("user_id", user.id).is("deleted_at", null).eq("ai_visibility", "visible").order("happened_at", { ascending: false }).limit(50)
+        ? supabase.from("moments").select("title, description, happened_at, impact_level, status, person_id, ai_visibility").eq("user_id", user.id).is("deleted_at", null).eq("ai_readable", true).order("happened_at", { ascending: false }).limit(50)
         : Promise.resolve({ data: [] }),
       readStored
         ? supabase.from("person_documents").select("title, content").eq("user_id", user.id).eq("person_id", personId).eq("memory_type", "short_term")

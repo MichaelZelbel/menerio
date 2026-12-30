@@ -13,6 +13,7 @@ import {
   type RelationshipAdjudication,
 } from "../_shared/relationship-adjudicator.ts";
 import { selectAllRows } from "../_shared/paged-select.ts";
+import { personIsOpen } from "../_shared/mc-visibility.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -95,6 +96,7 @@ async function processRelationshipRepairBatch(userId: string, runId: string, bat
     admin.from("contacts").select("id,name").eq("user_id", userId).order("id").range(from, to)
   );
   const names = new Map(contacts.map((contact) => [contact.id, contact.name || "Unnamed"]));
+  const isOpen = await personIsOpen(admin, userId);
   const counters = { kept_count: 0, removed_count: 0, merged_count: 0, relabeled_count: 0, queued_count: 0, failed_count: 0 };
 
   // Read-side pre-filter: evidence already written at the current adjudication
@@ -120,7 +122,14 @@ async function processRelationshipRepairBatch(userId: string, runId: string, bat
     try {
       const source = await findRelationshipSource(userId, row.id);
       const noteId = source?.source_note_id || null;
-      const { data: note } = noteId ? await admin.from("notes").select("id,title,content").eq("id", noteId).eq("user_id", userId).maybeSingle() : { data: null };
+      const { data: note } = noteId ? await admin.from("notes").select("id,title,content,ai_readable").eq("id", noteId).eq("user_id", userId).maybeSingle() : { data: null };
+      // Judging sends both names and the note to a model. For a person or a note
+      // the owner keeps from AI the relationship stays as it is, unjudged.
+      const people = [[row.source_type, row.source_id], [row.target_type, row.target_id]] as const;
+      if ((note && note.ai_readable !== true) || people.some(([type, id]) => type === "contact" && !isOpen({ contact_id: id }))) {
+        counters.kept_count += 1;
+        continue;
+      }
       const contentHash = noteContentHash(String(note?.content || ""));
       const prior = noteId ? (priorByRelationship.get(row.id) || []).find((e) => e.source_note_id === noteId && e.note_content_hash === contentHash) : null;
       const payload = source?.payload || {};

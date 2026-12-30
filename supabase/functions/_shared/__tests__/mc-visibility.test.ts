@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  actionIsVisible,
   loadMcVisibility,
   matchedContactIds,
   noteIsVisible,
   redactContact,
-  sensitiveContactExclusion,
   type McVisibility,
 } from "../mc-visibility.ts";
 
@@ -38,14 +36,6 @@ describe("mc-visibility", () => {
     expect(noteIsVisible({ ...mirror, source_app: " GodSpeed " }, on)).toBe(true);
     expect(noteIsVisible({ ...mirror, ai_visibility: "hidden" }, on)).toBe(false);
     expect(noteIsVisible({ ...mirror, source_app: "telegram" }, on)).toBe(false);
-  });
-
-  it("hides action items that are hidden or about a sensitive person", () => {
-    expect(actionIsVisible({ ai_visibility: "hidden", contact_id: null }, on)).toBe(false);
-    expect(actionIsVisible({ ai_visibility: "visible", contact_id: "s1" }, on)).toBe(false);
-    expect(actionIsVisible({ ai_visibility: "visible", contact_id: "s1" }, off)).toBe(true);
-    expect(sensitiveContactExclusion(on)).toBe("contact_id.is.null,contact_id.not.in.(s1)");
-    expect(sensitiveContactExclusion(off)).toBeNull();
   });
 
   it("reduces a sensitive contact to id, name and relationship", () => {

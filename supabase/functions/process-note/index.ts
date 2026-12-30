@@ -58,6 +58,7 @@ import {
   dedupIncomingProfileValue,
 } from "../_shared/profile-dedup.ts";
 import { profileValueDecision, relationshipWriteDecision } from "../_shared/profile-integrity.ts";
+import { loadSensitivePeople, nameInText, sensitivePeopleIn } from "../_shared/sensitive-people.ts";
 import {
   RELATIONSHIP_ADJUDICATION_VERSION,
   adjudicateRelationship,
@@ -2502,6 +2503,23 @@ async function processCapturedSnapshot(lease: NoteAILease, authHeader: string) {
       });
       return;
     }
+    // The same for a note about someone marked sensitive. It is linked to them
+    // here, which closes it to every other AI feature (`ai_readable`), and
+    // `ai_skipped` lets it be read when the mark is taken off that person.
+    const sensitivePeople = await loadSensitivePeople(supabase, note.user_id);
+    const aboutSensitive = sensitivePeopleIn(sensitivePeople, fullText, note.metadata?.matched_people);
+    if (aboutSensitive.length > 0) {
+      const linked = Array.isArray(note.metadata?.matched_people) ? note.metadata.matched_people : [];
+      const added = aboutSensitive.filter((p) => !linked.some((l: any) => l?.contact_id === p.contact_id));
+      await noteJobs.applyNote(lease, {
+        metadata: {
+          chunking: await keepIndexWithoutAI(lease, fullText),
+          matched_people: [...linked, ...added], ai_skipped: "sensitive_person",
+        },
+        processedHash: contentHash, finish: true,
+      });
+      return;
+    }
     // Pre-check balance before making any LLM calls
     const balance = await checkBalance(supabase, note.user_id);
     if (balance.unavailable) throw new NoteAIJobError("transient", "Allowance unavailable");
@@ -2698,24 +2716,10 @@ async function processCapturedSnapshot(lease: NoteAILease, authHeader: string) {
 
       const alreadyMatchedIds = new Set(matchedPeople.filter((p) => p.contact_id).map((p) => p.contact_id!));
       const noteLower = noteFullText.toLowerCase();
-      const wikilinkSlugs = new Set<string>();
-      for (const m of noteFullText.matchAll(/\[\[([^\]|]+?)(?:\|[^\]]+)?\]\]/g)) {
-        const slug = (m[1] || "").trim().toLowerCase();
-        if (slug) wikilinkSlugs.add(slug);
-      }
 
       for (const c of (allContactsScan || []) as any[]) {
         if (alreadyMatchedIds.has(c.id)) continue;
-        const names: string[] = [c.name, ...((c.aliases as string[] | null) || [])].filter(Boolean);
-        let hit: string | null = null;
-        for (const n of names) {
-          const nLower = n.toLowerCase();
-          if (wikilinkSlugs.has(nLower)) { hit = n; break; }
-          // Word-boundary match against full text for full names and aliases
-          const escaped = nLower.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const re = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i");
-          if (re.test(noteLower)) { hit = n; break; }
-        }
+        const hit = nameInText([c.name, ...((c.aliases as string[] | null) || [])], noteFullText);
         if (hit) {
           matchedPeople.push({ name: hit, contact_id: c.id, canonical_name: c.name });
           alreadyMatchedIds.add(c.id);
@@ -2739,13 +2743,25 @@ async function processCapturedSnapshot(lease: NoteAILease, authHeader: string) {
         }
       }
 
-      if (matchedPeople.length > 0) {
-        metadata.matched_people = matchedPeople;
-      }
+      // Also when nobody is left: a note edited to be about no one kept its old
+      // links, and with them the restrictions of a person it no longer names.
+      metadata.matched_people = matchedPeople;
     } catch (scanErr) {
       console.error("[process-note] deterministic name scan error:", scanErr);
     }
 
+
+    // Linked to a sensitive person by a shorter name ("Anna" for Anna Berg): the
+    // model has seen the text once to find that out, and nothing more follows.
+    const sensitiveIds = new Set(sensitivePeople.map((p) => p.id));
+    if (matchedPeople.some((p) => p.contact_id && sensitiveIds.has(p.contact_id))) {
+      await noteJobs.applyNote(lease, {
+        metadata: { ...metadata, matched_people: matchedPeople, chunking: chunkInfo, ai_skipped: "sensitive_person" },
+        embedding, processedHash: contentHash, finish: true,
+      });
+      return;
+    }
+    if (note.metadata?.ai_skipped) metadata.ai_skipped = null;
 
     // Surface ambiguous self/contact collisions for user review
     if (ambiguousMentions.length > 0) {

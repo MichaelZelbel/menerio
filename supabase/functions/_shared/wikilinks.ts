@@ -101,7 +101,7 @@ export async function syncWikilinkConnections(
       .select("id, title, source_app, created_at")
       .eq("user_id", userId)
       .eq("is_trashed", false)
-      .eq("ai_visibility", "visible");
+      .eq("ai_readable", true);
 
   if (titles.length > 0) {
     // One query answers every title that is spelled exactly; only the rest

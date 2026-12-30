@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { callJson, corsHeaders, ensureCredits, getAuthedAdmin, isUuid, jsonResponse, noteText, taggedPrompt } from "../_shared/group-ai.ts";
+import { personIsOpen } from "../_shared/mc-visibility.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -17,11 +18,14 @@ serve(async (req) => {
       .maybeSingle();
     if (membershipError) throw membershipError;
     if (!membership) return jsonResponse({ error: "Membership not found" }, 404);
+    if (!(await personIsOpen(admin, userId))(membership)) {
+      return jsonResponse({ error: "This person is hidden from AI, so no next step is suggested.", code: "PERSON_HIDDEN_FROM_AI" }, 403);
+    }
 
     const [{ data: interactions, error: interactionsError }, { data: notes, error: notesError }] = await Promise.all([
       admin.from("contact_interactions").select("type, summary, interaction_date, group_id, action_items").eq("user_id", userId).eq("contact_id", membership.contact_id).order("interaction_date", { ascending: false }).limit(5),
       // Not trashed and not hidden from AI: these bodies go into the prompt.
-      admin.from("notes").select("title, content, created_at, metadata").eq("user_id", userId).eq("is_trashed", false).neq("ai_visibility", "hidden").contains("metadata", { people: [membership.contacts?.name] }).order("created_at", { ascending: false }).limit(3),
+      admin.from("notes").select("title, content, created_at, metadata").eq("user_id", userId).eq("is_trashed", false).eq("ai_readable", true).contains("metadata", { people: [membership.contacts?.name] }).order("created_at", { ascending: false }).limit(3),
     ]);
     if (interactionsError) throw interactionsError;
     if (notesError) throw notesError;

@@ -409,14 +409,14 @@ export async function extractProfileFromMoment(
   // 1. Load moment + participants + provenance.
   const { data: moment, error: momentErr } = await supabase
     .from("moments")
-    .select("id, user_id, title, description, happened_at, happened_end, category, status, source, ai_visibility, person_id")
+    .select("id, user_id, title, description, happened_at, happened_end, category, status, source, ai_readable, person_id")
     .eq("id", momentId)
     .is("deleted_at", null)
     .maybeSingle();
   if (momentErr || !moment) {
     return { ...empty, skipped_reason: "moment_not_found" };
   }
-  if ((moment as any).ai_visibility === "hidden") {
+  if (!(moment as any).ai_readable) {
     return { ...empty, skipped_reason: "ai_hidden" };
   }
   // Go-live has paused every fact writer: nothing is bought or written.

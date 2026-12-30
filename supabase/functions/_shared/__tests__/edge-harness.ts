@@ -7,6 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { withAiReadable } from "./ai-readable.ts";
 
 export type Handler = (req: Request) => Promise<Response>;
 
@@ -67,7 +68,7 @@ export function fakeDb(respond: (q: QueryLog) => Result = () => ({ data: null, e
     queries.push(log);
     const settle = () => {
       const r = respond(log);
-      return { data: r.data ?? null, error: r.error ?? null, count: r.count };
+      return { data: withAiReadable(r.data ?? null), error: r.error ?? null, count: r.count };
     };
     const builder: any = new Proxy({}, {
       get(_t, key) {

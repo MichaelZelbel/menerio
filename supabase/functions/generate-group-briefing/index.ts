@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { callMarkdown, corsHeaders, ensureCredits, getAuthedAdmin, isUuid, jsonResponse, taggedPrompt } from "../_shared/group-ai.ts";
+import { personIsOpen } from "../_shared/mc-visibility.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -21,11 +22,12 @@ serve(async (req) => {
       admin.from("action_items").select("content, status, priority, due_date, contact_id, metadata").eq("user_id", userId).eq("metadata->>group_id", group_id).order("created_at", { ascending: false }),
     ]);
 
+    const isOpen = await personIsOpen(admin, userId);
     const briefing = await callMarkdown(admin, userId, "group-ai.briefing", [
       { role: "system", content: "" },
       // `today`: "Stale Members" and "next week" are judged against last_movement_at
       // and interaction dates, and without it the model had no date to measure from.
-      { role: "user", content: taggedPrompt({ today: new Date().toISOString().slice(0, 10), group, period_days: days, memberships: memberships || [], interactions: interactions || [], actions: actions || [] }) },
+      { role: "user", content: taggedPrompt({ today: new Date().toISOString().slice(0, 10), group, period_days: days, memberships: (memberships || []).filter(isOpen), interactions: (interactions || []).filter(isOpen), actions: (actions || []).filter(isOpen) }) },
     ]);
 
     const generatedAt = new Date().toISOString();

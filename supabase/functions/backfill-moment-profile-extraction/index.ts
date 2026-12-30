@@ -37,7 +37,7 @@ async function runBackfill(userId: string, body: Body) {
       .eq("person_id", body.contact_id)
       .eq("moments.user_id", userId)
       .is("moments.deleted_at", null)
-      .eq("moments.ai_visibility", "visible")
+      .eq("moments.ai_readable", true)
       .order("happened_at", { foreignTable: "moments", ascending: false })
       .limit(limit);
     momentIds = (rows || []).map((r: any) => r.moment_id);
@@ -47,7 +47,7 @@ async function runBackfill(userId: string, body: Body) {
       .select("id")
       .eq("user_id", userId)
       .is("deleted_at", null)
-      .eq("ai_visibility", "visible")
+      .eq("ai_readable", true)
       .order("happened_at", { ascending: false })
       .limit(limit);
     momentIds = (rows || []).map((r: any) => r.id);

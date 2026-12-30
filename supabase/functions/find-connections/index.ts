@@ -59,7 +59,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (note_id) {
       const { data: note } = await supabase
         .from("notes")
-        .select("id, title, content, metadata, embedding, ai_visibility")
+        .select("id, title, content, metadata, embedding, ai_readable")
         .eq("id", note_id)
         .eq("user_id", user.id)
         .single();
@@ -68,7 +68,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       // Hidden from AI: its title and opening lines went into the insight
       // prompt (and its body to the embedding provider when it had no vector).
       // suggest-connections and compute-connections already skip it.
-      if ((note as any).ai_visibility === "hidden") {
+      if (!(note as any).ai_readable) {
         return json({
           connections: [], related_contacts: [], related_actions: [], insight: null,
           source_note: { id: note.id, title: note.title }, credits: null, skipped: "ai_hidden",
@@ -97,7 +97,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .select("id, title, content, metadata, embedding")
         .eq("user_id", user.id)
         .eq("is_trashed", false)
-        .eq("ai_visibility", "visible")
+        .eq("ai_readable", true)
         .order("created_at", { ascending: false })
         .limit(3);
 
@@ -155,13 +155,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (allPeople.size > 0) {
       const { data: contacts } = await supabase
         .from("contacts")
-        .select("id, name, relationship, ai_visibility")
+        .select("id, name, relationship, ai_visibility, is_sensitive")
         .eq("user_id", user.id);
       const matched = (contacts || []).filter((c) =>
         allPeople.has(c.name.toLowerCase())
       );
       relatedContacts = matched.map(({ id, name, relationship }) => ({ id, name, relationship }));
-      promptContacts = matched.filter((c) => c.ai_visibility !== "hidden").map((c) => c.name);
+      promptContacts = matched.filter((c) => c.ai_visibility !== "hidden" && c.is_sensitive !== true).map((c) => c.name);
     }
 
     const relatedNoteIds = filtered.map((n: { id: string }) => n.id);
@@ -170,12 +170,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (relatedNoteIds.length > 0) {
       const { data: actions } = await supabase
         .from("action_items")
-        .select("id, content, status, source_note_id, ai_visibility")
+        .select("id, content, status, source_note_id, ai_readable")
         .eq("user_id", user.id)
         .in("source_note_id", relatedNoteIds)
         .limit(10);
       relatedActions = (actions || []).map(({ id, content, status, source_note_id }) => ({ id, content, status, source_note_id }));
-      promptActions = (actions || []).filter((a) => a.ai_visibility !== "hidden").map((a) => a.content);
+      promptActions = (actions || []).filter((a) => a.ai_readable).map((a) => a.content);
     }
 
     // Generate AI insight (with credits)

@@ -28,6 +28,7 @@ type WikiPage = {
   page_type: string;
   content: string;
   updated_at: string;
+  ai_readable: boolean;
 };
 
 type AuditorResult = {
@@ -134,7 +135,7 @@ serve(async (req) => {
     // link table, which is always larger) outgrows it.
     const allPages = await selectAllRows<WikiPage>((from, to) => db
       .from("wiki_pages")
-      .select("id, slug, title, page_type, content, updated_at")
+      .select("id, slug, title, page_type, content, updated_at, ai_readable")
       .eq("user_id", userId)
       .order("updated_at", { ascending: false })
       .order("id", { ascending: true })
@@ -233,7 +234,8 @@ serve(async (req) => {
 
     let auditor = normalizeAuditorResult({});
     let llmError: string | null = null;
-    const pagesForAudit = allPages.slice(0, 20);
+    // The counts above are arithmetic. Only this step shows pages to a model.
+    const pagesForAudit = allPages.filter((page) => page.ai_readable).slice(0, 20);
     try {
       const auditorPrompt = await resolveSystemPrompt(db, "wiki-lint.main", WIKI_LINT_PROMPT);
       const audited = await callAuditor(userId, auditorPrompt, formatPagesForAudit(pagesForAudit));

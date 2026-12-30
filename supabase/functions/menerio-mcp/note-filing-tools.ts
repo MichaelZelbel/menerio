@@ -200,7 +200,7 @@ export function registerNoteFilingTools(
             .select("folder_path")
             .eq("user_id", owner)
             .eq("is_trashed", false)
-            .eq("ai_visibility", "visible");
+            .eq("ai_readable", true);
           if (!includeGodspeed) {
             q = q.not("folder_path", "ilike", GODSPEED_FOLDER_ROOT).not("folder_path", "ilike", `${GODSPEED_FOLDER_ROOT}/%`);
           }

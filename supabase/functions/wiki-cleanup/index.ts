@@ -149,13 +149,16 @@ serve(async (req) => {
       if (!pageId) return jsonResponse({ error: "page_id required" }, 400);
 
       const { data: page, error: pErr } = await db
-        .from("wiki_pages").select("*").eq("id", pageId).eq("user_id", userId).maybeSingle();
+        .from("wiki_pages").select("*, ai_readable").eq("id", pageId).eq("user_id", userId).maybeSingle();
       if (pErr) throw pErr;
       if (!page) return jsonResponse({ error: "page not found" }, 404);
+      if (page.ai_readable !== true) {
+        return jsonResponse({ ok: false, error: "This page is about a person marked sensitive, so AI does not rewrite it." }, 400);
+      }
 
       const { data: sources, error: sErr } = await db
         .from("wiki_page_sources")
-        .select("note_id, notes:note_id(id, title, content, ai_visibility, is_trashed)")
+        .select("note_id, notes:note_id(id, title, content, ai_readable, is_trashed)")
         .eq("wiki_page_id", pageId).eq("user_id", userId);
       if (sErr) throw sErr;
 
@@ -164,7 +167,7 @@ serve(async (req) => {
       // it cannot close the block, and the prompt says the blocks are data.
       const noteBlocks = (sources || [])
         // A note in the bin is out of every AI surface, like a hidden one.
-        .map((s: any) => (s.notes && s.notes.ai_visibility !== "hidden" && s.notes.is_trashed !== true)
+        .map((s: any) => (s.notes && s.notes.ai_readable === true && s.notes.is_trashed !== true)
           ? `<source_note title="${sanitizePromptText(s.notes.title || "Untitled", 200).replace(/["\s]+/g, " ").trim()}">\n${sanitizePromptText(noteContentToText(s.notes.content), 4000)}\n</source_note>`
           : "")
         .filter(Boolean).join("\n\n");

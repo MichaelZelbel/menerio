@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { noteText, taggedPrompt } from "../prompt-safety";
 import { selectAllRows } from "../paged-select";
 import * as graphMatching from "../graph-matching";
+import { personIsOpen } from "../mc-visibility";
+import { withAiReadable } from "./ai-readable";
 
 // The real edge function bodies; only imports (network, Deno) are bound.
 function load(path: string, bindings: Record<string, unknown>) {
@@ -16,7 +18,8 @@ type Query = { table: string; select?: string; action: string; filters: any[][];
 /** A supabase-js stand-in: records every query, evaluates eq/neq/is, and caps an unranged read at 1,000 rows like PostgREST. */
 function fakeDb(rows: (q: Query) => any, extra: Record<string, unknown> = {}) {
   const queries: Query[] = [];
-  const evaluate = (q: Query, data: any) => {
+  const evaluate = (q: Query, raw: any) => {
+    const data = withAiReadable(raw);
     if (!Array.isArray(data)) return data;
     let out = data.filter((r) => q.filters.every(([op, col, val]) =>
       op === "eq" ? r[col] === undefined || r[col] === val
@@ -152,7 +155,7 @@ describe("group AI prompts", () => {
   const groupBindings = (db: unknown, prompts: string[]) => ({
     corsHeaders: {}, isUuid: () => true, jsonResponse: (body: unknown, status = 200) => new Response(JSON.stringify(body), { status }),
     getAuthedAdmin: async () => ({ userId: "u", admin: db }), ensureCredits: async () => ({ tokens: 1, credits: 1 }),
-    deductFixedCredits: async () => ({}), noteText, taggedPrompt, console: quiet,
+    deductFixedCredits: async () => ({}), noteText, taggedPrompt, personIsOpen, console: quiet,
     callJson: async (_db: unknown, _u: string, _site: string, messages: Array<{ content: string }>) => {
       prompts.push(messages.map((m) => m.content).join("\n"));
       return { suggestions: [], title: "Follow up" };

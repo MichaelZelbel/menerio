@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
           .select("id, title, content")
           .eq("user_id", user.id)
           .eq("is_trashed", false)
-          .eq("ai_visibility", "visible")
+          .eq("ai_readable", true)
           .order("created_at", { ascending: true })
           .order("id", { ascending: true })
           .range(from, to),

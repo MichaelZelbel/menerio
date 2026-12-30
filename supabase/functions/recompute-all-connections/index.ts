@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
             .select("id, title, people:metadata->people, topics:metadata->topics")
             .eq("user_id", userId)
             .eq("is_trashed", false)
-            .eq("ai_visibility", "visible")
+            .eq("ai_readable", true)
             .order("id", { ascending: true })
             .range(from, to)
         );
@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
         .select("id, title, content, metadata, embedding, tags")
         .eq("user_id", userId)
         .eq("is_trashed", false)
-        .eq("ai_visibility", "visible")
+        .eq("ai_readable", true)
         .order("updated_at", { ascending: false })
         .limit(batchSize);
 

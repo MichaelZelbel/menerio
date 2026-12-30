@@ -7,6 +7,8 @@
  * Covers only what the note filing, wikilink and folder code uses. Not a test
  * file itself (no `.test.` in the name), so Vitest does not collect it.
  */
+import { aiReadable } from "./ai-readable.ts";
+
 // The one loose type in the test fakes; every other file borrows it.
 export type Row = Record<string, any>;
 type Answer = { data: unknown; error: Row | null };
@@ -57,13 +59,16 @@ export function memoryDb(
       let window: [number, number] | null = null;
       let max: number | null = null;
 
+      let columns = "";
+      const value = (r: Row, k: string) => k === "ai_readable" ? aiReadable(table, r, tables) : r[k];
+
       const q: Row = {
-        select: () => q,
+        select: (c = "") => { columns = c; return q; },
         insert: (v: Row | Row[]) => { action = "insert"; payload = Array.isArray(v) ? v : [v]; return q; },
         upsert: (v: Row | Row[], o: typeof upsertOpts = {}) => { action = "upsert"; payload = Array.isArray(v) ? v : [v]; upsertOpts = o; return q; },
         update: (v: Row) => { action = "update"; patch = v; return q; },
         delete: () => { action = "delete"; return q; },
-        eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return q; },
+        eq: (k: string, v: unknown) => { filters.push((r) => value(r, k) === v); return q; },
         neq: (k: string, v: unknown) => { filters.push((r) => r[k] !== v); return q; },
         in: (k: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[k])); return q; },
         ilike: (k: string, p: string) => { const re = likeToRegex(p); filters.push((r) => re.test(String(r[k] ?? ""))); return q; },
@@ -106,6 +111,7 @@ export function memoryDb(
               tables[table] = tables[table].filter((r) => !rows.includes(r));
             } else {
               rows = tables[table].filter(match);
+              if (/\bai_readable\b/.test(columns)) rows = rows.map((r) => ({ ...r, ai_readable: value(r, "ai_readable") }));
             }
             for (const { col, asc } of [...orderBy].reverse()) {
               rows = [...rows].sort((a, b) => String(a[col] ?? "").localeCompare(String(b[col] ?? "")) * (asc ? 1 : -1));

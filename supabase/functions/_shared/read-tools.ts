@@ -490,7 +490,7 @@ export async function executeReadTool(
             .select("id, metadata")
             .eq("user_id", userId)
             .in("id", candidateIds)
-            .eq("ai_visibility", "visible");
+            .eq("ai_readable", true);
           if (visibleErr) throw visibleErr;
           const visibleSet = new Set(
             (visible || []).filter((n: any) => !linksHiddenPerson(n.metadata, hidden)).map((n: any) => n.id),
@@ -523,7 +523,7 @@ export async function executeReadTool(
         .select("id, title, content, tags, metadata")
         .eq("user_id", userId)
         .eq("is_trashed", false)
-        .eq("ai_visibility", "visible"))
+        .eq("ai_readable", true))
         .order("updated_at", { ascending: false })
         .limit(10));
       if (error) return JSON.stringify({ error: error.message });
@@ -563,7 +563,7 @@ export async function executeReadTool(
           .in("id", noteIds)
           .eq("user_id", userId)
           .eq("is_trashed", false)
-          .eq("ai_visibility", "visible");
+          .eq("ai_readable", true);
         if (notesErr) return JSON.stringify({ error: notesErr.message });
         let hidden: Set<string>;
         try {

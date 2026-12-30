@@ -49,9 +49,9 @@ export async function shouldHideSensitiveLinked(supabase: any, userId: string): 
 
 /**
  * Apply visibility filters to a Supabase query builder.
- * - Always excludes ai_visibility='hidden'.
- * - For moments (person_id) and action_items (contact_id), excludes rows whose
- *   person is in the sensitive set (when hide_sensitive_from_ai is on).
+ * - Contacts and collection items: not hidden themselves.
+ * - Notes, moments, action items: `ai_readable`, the database's own answer
+ *   (20261230130000): not hidden, and not about a person marked sensitive.
  *
  * The builder comes back inside an object. A Supabase query runs as soon as it
  * is awaited, so returning it bare from this async function sent it off, and a
@@ -61,27 +61,14 @@ export async function shouldHideSensitiveLinked(supabase: any, userId: string): 
 export async function applyVisibility(
   query: any,
   table: "notes" | "contacts" | "moments" | "action_items" | "collection_items",
-  supabase: any,
-  userId: string,
+  _supabase: any,
+  _userId: string,
 ): Promise<{ query: any }> {
-  let q = query.eq("ai_visibility", "visible");
-  if (table === "contacts") return { query: q };
-
-  if (table === "moments" || table === "action_items") {
-    if (await shouldHideSensitiveLinked(supabase, userId)) {
-      const ids = await getSensitivePersonIds(supabase, userId);
-      if (ids.size > 0) {
-        const list = `(${Array.from(ids).join(",")})`;
-        // action_items has no person_id; its person is contact_id (the same
-        // column ai_can_see checks). Filtering on person_id made PostgREST
-        // answer "column does not exist", so get_action_items failed for
-        // everyone with at least one sensitive person.
-        const column = table === "action_items" ? "contact_id" : "person_id";
-        q = q.or(`${column}.is.null,${column}.not.in.${list}`);
-      }
-    }
-  }
-  return { query: q };
+  return {
+    query: table === "contacts" || table === "collection_items"
+      ? query.eq("ai_visibility", "visible")
+      : query.eq("ai_readable", true),
+  };
 }
 
 /**

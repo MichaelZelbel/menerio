@@ -100,22 +100,6 @@ export function noteIsVisible(
   return true;
 }
 
-/** An action item the key may see: not hidden, not about a sensitive person. */
-export function actionIsVisible(
-  row: { ai_visibility?: string | null; contact_id?: string | null } | null | undefined,
-  v: McVisibility,
-): boolean {
-  if (!row || row.ai_visibility === "hidden") return false;
-  return !(row.contact_id && activeSensitive(v).has(row.contact_id));
-}
-
-/** PostgREST filter value excluding action items linked to a sensitive person, or null. */
-export function sensitiveContactExclusion(v: McVisibility): string | null {
-  const ids = Array.from(activeSensitive(v));
-  if (ids.length === 0) return null;
-  return `contact_id.is.null,contact_id.not.in.(${ids.join(",")})`;
-}
-
 /**
  * A sensitive contact keeps only what the MCP server keeps: id, name and
  * relationship, so an agent knows the person exists and nothing more.
@@ -129,4 +113,23 @@ export function redactContact<T extends Record<string, unknown>>(row: T, v: McVi
     is_sensitive: true,
     _redacted: "PII hidden: this contact is marked sensitive in Menerio.",
   } as unknown as T;
+}
+
+/**
+ * A test for rows that point at a person (`contact_id`): false when an AI must
+ * not read about them, because they are hidden or, with the owner's gate on,
+ * marked sensitive. Rows without a person pass. Fails closed on a read error.
+ */
+export async function personIsOpen(
+  db: Db,
+  userId: string,
+): Promise<(row: { contact_id?: string | null }) => boolean> {
+  const [v, { data, error }] = await Promise.all([
+    loadMcVisibility(db, userId),
+    db.from("contacts").select("id").eq("user_id", userId).neq("ai_visibility", "visible"),
+  ]);
+  if (error) throw new Error(`Could not load AI visibility settings: ${error.message}`);
+  const closed = activeSensitive(v);
+  const hidden = new Set(((data ?? []) as { id: string }[]).map((r) => r.id));
+  return (row) => !row.contact_id || (!closed.has(row.contact_id) && !hidden.has(row.contact_id));
 }

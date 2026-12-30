@@ -1,7 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authenticateGodspeedKey, requireScope } from "../_shared/mc-auth.ts";
 import { checkRateLimit } from "../_shared/mc-rate-limit.ts";
-import { actionIsVisible, loadMcVisibility, notHidden, sensitiveContactExclusion } from "../_shared/mc-visibility.ts";
 import {
   json,
   errorJson,
@@ -86,14 +85,12 @@ Deno.serve(async (req) => {
       }
       if (contactId && !isUuid(contactId)) return errorJson("BAD_REQUEST", "contact_id must be a UUID", 400);
 
-      // Hidden from AI, or about a person marked sensitive: not this key's.
-      const visibility = await loadMcVisibility(supabase, userId);
-      let query = notHidden(supabase
+      let query = supabase
         .from("action_items")
         .select("id, content, status, priority, due_date, tags, contact_id, source_note_id, completed_at, created_at, updated_at", { count: "exact" })
-        .eq("user_id", userId));
-      const exclusion = sensitiveContactExclusion(visibility);
-      if (exclusion) query = query.or(exclusion);
+        .eq("user_id", userId)
+        // Hidden from AI, or about a person marked sensitive: not this key's.
+        .eq("ai_readable", true);
 
       if (status) query = query.eq("status", status);
       if (priority) query = query.eq("priority", priority);
@@ -113,12 +110,10 @@ Deno.serve(async (req) => {
         .select("*")
         .eq("id", action)
         .eq("user_id", userId)
+        .eq("ai_readable", true)
         .single();
 
       if (error || !data) return errorJson("NOT_FOUND", "Action item not found", 404);
-      if (!actionIsVisible(data, await loadMcVisibility(supabase, userId))) {
-        return errorJson("NOT_FOUND", "Action item not found", 404);
-      }
       return json({ data });
     }
 
@@ -167,12 +162,13 @@ Deno.serve(async (req) => {
       // `contact_id: null` unlinked the sensitive person so a GET then showed it.
       const { data: current, error: currentErr } = await supabase
         .from("action_items")
-        .select("id, ai_visibility, contact_id")
+        .select("id")
         .eq("id", action)
         .eq("user_id", userId)
+        .eq("ai_readable", true)
         .maybeSingle();
       if (currentErr) return dbErrorResponse(currentErr);
-      if (!current || !actionIsVisible(current, await loadMcVisibility(supabase, userId))) {
+      if (!current) {
         return errorJson("NOT_FOUND", "Action item not found", 404);
       }
 

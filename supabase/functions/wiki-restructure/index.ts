@@ -432,6 +432,7 @@ serve(async (req) => {
     let query = db
       .from("wiki_pages")
       .select("id, user_id, slug, title, content, protected_sections, restructure_attempts, restructure_blocked_until, restructure_content_hash")
+      .eq("ai_readable", true)
       .order("updated_at", { ascending: false })
       .limit(isCronSweep ? 500 : perRun);
     if (slugs.length > 0) query = query.in("slug", slugs);

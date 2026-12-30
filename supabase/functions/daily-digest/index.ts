@@ -210,7 +210,7 @@ async function processDigestForUser(
       .select("title, metadata")
       .eq("user_id", userId)
       .eq("is_trashed", false)
-      .eq("ai_visibility", "visible")
+      .eq("ai_readable", true)
       .gte("created_at", yesterdayStart)
       .lte("created_at", yesterdayEnd),
     supabase
@@ -218,7 +218,7 @@ async function processDigestForUser(
       .select("content, priority, created_at, due_date")
       .eq("user_id", userId)
       .eq("status", "open")
-      .eq("ai_visibility", "visible"),
+      .eq("ai_readable", true),
     // These names go into the model prompt: the same people an assistant may
     // see anywhere else (not merged away, not hidden from AI, not sensitive).
     supabase
