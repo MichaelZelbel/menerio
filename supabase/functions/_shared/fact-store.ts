@@ -20,6 +20,7 @@ import { isReservedAttribute, normalizeAttribute, reviewByFor } from "./claims.t
 import { placeClaim } from "./fact-placement.ts";
 import { isListValuedLabel } from "./profile-canonical-schema.ts";
 import { selectAllRows } from "./paged-select.ts";
+import type { ClosedClaim } from "./closed-claims.ts";
 
 export type SubjectType = "self" | "contact" | "entity";
 export type FactOrigin =
@@ -238,6 +239,8 @@ export interface WriteResult {
   /** One entry per single fact the value held. */
   facts: Array<{
     attribute: string | null; outcome: PieceOutcome["kind"] | "inserted"; claimId?: string; closed?: number;
+    /** The values this one replaced, with the day they were ended on: what a Revert has to open again. */
+    closedClaims?: ClosedClaim[];
     /** Set when a later value on file ends the new one: it went in as history, or as current until then. */
     validTo?: string;
     conflict?: boolean; reason?: string;
@@ -396,8 +399,24 @@ export async function writeFact(db: any, userId: string, input: FactInput, opts:
     }
     result.facts.push({
       attribute: step.attribute, outcome: "inserted", claimId: inserted?.id, closed: step.close.length,
+      ...(step.close.length > 0 ? { closedClaims: step.close.map((id) => ({ id, on: step.closeOn })) } : {}),
       ...(step.endsOn ? { validTo: step.endsOn } : {}), conflict: step.conflict,
     });
   }
   return result;
+}
+
+/**
+ * The payload of a review item whose fact was written: what a Revert has to
+ * undo. A bag becomes several claims (claim_ids); a changed value ended the
+ * one before it (closed_claims).
+ */
+export function appliedFactPayload(payload: Record<string, unknown>, result: WriteResult): Record<string, unknown> {
+  const written = result.facts.filter((f) => f.outcome === "inserted" && f.claimId);
+  const closed = written.flatMap((f) => f.closedClaims ?? []);
+  return {
+    ...payload,
+    ...(written.length > 1 ? { claim_ids: written.map((f) => f.claimId) } : {}),
+    ...(closed.length > 0 ? { closed_claims: closed } : {}),
+  };
 }

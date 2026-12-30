@@ -12,7 +12,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { relationshipWriteDecision } from "../_shared/profile-integrity.ts";
 import { adjudicateRelationship } from "../_shared/relationship-adjudicator.ts";
 import { findOrCreateContact } from "../_shared/find-or-create-contact.ts";
-import { suppressionKey, writeFact, type FactSubject } from "../_shared/fact-store.ts";
+import { appliedFactPayload, suppressionKey, writeFact, type FactSubject } from "../_shared/fact-store.ts";
+import { closedClaimsOf, reopenClosedClaims } from "../_shared/closed-claims.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { z } from "npm:zod@3.23.8";
 
@@ -611,7 +612,7 @@ async function keepPending(db: SupabaseClient, userId: string, r: ReviewRow): Pr
       }, { isHuman: false });
       const inserted = result.facts.find((f) => f.outcome === "inserted" && f.claimId);
       if (inserted) {
-        await markKept({ target_entity_type: "claim", target_entity_id: inserted.claimId, applied_at: now });
+        await markKept({ target_entity_type: "claim", target_entity_id: inserted.claimId, applied_at: now, payload: appliedFactPayload(p, result) });
         return { kind: "applied" };
       }
       const existing = result.facts.find((f) => (f.outcome === "already_recorded" || f.outcome === "history_not_revived") && f.claimId);
@@ -806,7 +807,8 @@ async function revertOne(db: SupabaseClient, userId: string, r: ReviewRow): Prom
  * Revert an applied profile fact: "this was wrong". The item's target is the
  * claim it wrote (a split bag lists every claim in payload.claim_ids). Each
  * claim is deleted and a "never suggest again" row is written for it, so the
- * value does not come back from the same note.
+ * value does not come back from the same note. A value this one had ended is
+ * current again.
  *
  * Not revertible, and left in the queue: items the fact-store switch marked
  * so (their entry was folded into another claim, or no longer existed), items
@@ -847,6 +849,7 @@ async function revertFact(db: SupabaseClient, userId: string, r: ReviewRow): Pro
     // reporting a revert that did not happen.
     if (!deleted || deleted.length === 0) throw new Error("claim delete was refused");
   }
+  await reopenClosedClaims(db, userId, closedClaimsOf(p));
   return "reverted";
 }
 

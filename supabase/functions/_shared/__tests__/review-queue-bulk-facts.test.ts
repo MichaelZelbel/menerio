@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { z } from "zod";
 import { describe, expect, it, vi } from "vitest";
-import { suppressionKey } from "../fact-store";
+import { appliedFactPayload, suppressionKey } from "../fact-store";
+import { closedClaimsOf, reopenClosedClaims } from "../closed-claims";
 
 // The real review-queue-bulk Edge function body, run against a small
 // in-memory table store. Revert of an applied profile fact deletes the claim
@@ -70,7 +71,7 @@ function load(tables: Record<string, Row[]>) {
   const writeFact = vi.fn();
   let handler!: (req: Request) => Promise<Response>;
   const bindings: Record<string, unknown> = {
-    z, suppressionKey, writeFact, fetch,
+    z, appliedFactPayload, suppressionKey, closedClaimsOf, reopenClosedClaims, writeFact, fetch,
     relationshipWriteDecision: () => ({ ok: true }), adjudicateRelationship: async () => ({ outcome: "keep" }), findOrCreateContact: async () => ({ id: "c", created: false }),
     serve: (fn: typeof handler) => { handler = fn; },
     createClient: (_url: string, key: string) => key === "fixture-anon"
@@ -115,6 +116,36 @@ describe("review-queue-bulk revert of profile facts", () => {
     // Every claim read and delete is scoped to the user (service role bypasses RLS).
     for (const q of f.log.filter((l) => l.table === "claims")) expect(q.filters).toContainEqual(["eq", "user_id", owner]);
     expect(f.fetch).not.toHaveBeenCalled();
+  });
+
+  // "London" was wrong. The "Berlin" it had ended stayed history, so the person
+  // lived nowhere after the Revert.
+  it("makes the value current again that the wrong fact had ended", async () => {
+    const f = load({
+      review_queue: [item({ payload: { contact_id: "c1", label: "Current city", value: "Lisbon", closed_claims: [{ id: "berlin", on: "2026-09-28" }] } })],
+      claims: [claim({ valid_to: null }), claim({ id: "berlin", value: "Berlin", valid_to: "2026-09-28" })], ai_suggestion_suppressions: [],
+    });
+    await f.request({ action: "rollback", scope: { ids: [item().id] } });
+    expect(f.tables.claims).toEqual([expect.objectContaining({ id: "berlin", valid_to: null })]);
+    expect(f.tables.review_queue_bulk_jobs[0]).toMatchObject({ status: "done", last_error: null });
+  });
+
+  it("leaves an ended value alone when somebody decided about it since", async () => {
+    const payload = { contact_id: "c1", label: "Current city", value: "Lisbon", closed_claims: [{ id: "berlin", on: "2026-09-28" }] };
+    // Another value is current now, or its own end was changed by hand.
+    for (const [ended, extra] of [["2026-09-28", [claim({ id: "porto", value: "Porto", valid_to: null })]], ["2026-05-01", []]] as const) {
+      const f = load({ review_queue: [item({ payload })],
+        claims: [claim({ valid_to: null }), claim({ id: "berlin", value: "Berlin", valid_to: ended }), ...extra], ai_suggestion_suppressions: [] });
+      await f.request({ action: "rollback", scope: { ids: [item().id] } });
+      expect(f.tables.claims.find((c) => c.id === "berlin")?.valid_to).toBe(ended);
+    }
+  });
+
+  it("cannot open another account's value", async () => {
+    const f = load({ review_queue: [item({ payload: { contact_id: "c1", value: "Lisbon", closed_claims: [{ id: "berlin", on: "2026-09-28" }] } })],
+      claims: [claim({ valid_to: null }), claim({ id: "berlin", user_id: other, value: "Berlin", valid_to: "2026-09-28" })], ai_suggestion_suppressions: [] });
+    await f.request({ action: "rollback", scope: { ids: [item().id] } });
+    expect(f.tables.claims.find((c) => c.id === "berlin")?.valid_to).toBe("2026-09-28");
   });
 
   it("removes every claim of a split bag", async () => {

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { factSuppressionKey } from "@/hooks/useFacts";
+import { closedClaimsOf, reopenClosedClaims } from "../../supabase/functions/_shared/closed-claims";
 
 /**
  * Rolling back an applied profile fact from the review queue: "this was
@@ -8,7 +9,8 @@ import { factSuppressionKey } from "@/hooks/useFacts";
  *
  * The item's target is the claim it wrote; a value that was split into
  * several facts lists every claim in payload.claim_ids. Each claim gets its
- * "never suggest again" row first, then is deleted.
+ * "never suggest again" row first, then is deleted. A value it had ended
+ * (payload.closed_claims) is current again.
  *
  * Not revertible, and left in the queue:
  * - items the fact-store switch marked so (their entry was folded into
@@ -23,6 +25,8 @@ import { factSuppressionKey } from "@/hooks/useFacts";
  */
 
 export interface RevertableItem {
+  /** The account the item belongs to; needed to open an ended value again. */
+  user_id?: string;
   target_entity_id: string | null;
   target_entity_type: string | null;
   applied_at?: string | null;
@@ -98,4 +102,6 @@ export async function revertFactItem(item: RevertableItem): Promise<void> {
     // A claim guard can cancel a delete without an error; say so.
     if (!deleted || deleted.length === 0) throw new Error("The fact could not be deleted.");
   }
+  // Also on a second try, when the claims are gone already but this failed.
+  if (item.user_id) await reopenClosedClaims(supabase, item.user_id, closedClaimsOf(item.payload));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factWritesPaused, planFacts, suggestionAlreadyKnown, suppressionKey, writeFact, type ExistingClaim, type FactInput, type PlanContext } from "../fact-store.ts";
+import { appliedFactPayload, factWritesPaused, planFacts, suggestionAlreadyKnown, suppressionKey, writeFact, type ExistingClaim, type FactInput, type PlanContext } from "../fact-store.ts";
 import { factDb } from "./fact-db.ts";
 
 const self = { type: "self" as const, id: null };
@@ -265,6 +265,20 @@ describe("writeFact against the database (review 2026-09-29)", () => {
     const rpc = (error: unknown) => ({ rpc: async () => ({ data: null, error }) });
     expect(await factWritesPaused(rpc({ code: "57014", message: "timeout" }))).toBe(true);
     expect(await factWritesPaused(rpc({ code: "PGRST202", message: "not found" }))).toBe(false);
+  });
+
+  it("tells the caller which value the new one ended, and the review item keeps it", async () => {
+    const db = factDb({ facts: [cityFact({ claim_id: "berlin", value: "Berlin" })] });
+    const r = await writeFact(db, U, machine(), { isHuman: false });
+    const today = db.tables.claims.find((c) => c.id === "berlin")!.valid_to;
+    expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(r.facts[0]).toMatchObject({ outcome: "inserted", closedClaims: [{ id: "berlin", on: today }] });
+    expect(appliedFactPayload({ label: "City" }, r)).toEqual({ label: "City", closed_claims: [{ id: "berlin", on: today }] });
+  });
+
+  it("a review item of a plain new fact keeps its payload as it was", async () => {
+    const r = await writeFact(factDb({}), U, machine(), { isHuman: false });
+    expect(appliedFactPayload({ label: "City" }, r)).toEqual({ label: "City" });
   });
 
   it("a backdated machine value goes in as history: one current value, and the caller is told", async () => {

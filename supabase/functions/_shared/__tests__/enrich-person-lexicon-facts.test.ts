@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { appliedFactPayload } from "../fact-store";
 import { profileValueDecision } from "../profile-integrity";
 
 // "Enrich from notes & timeline" writes its auto-applied facts through the one
@@ -9,7 +10,7 @@ import { profileValueDecision } from "../profile-integrity";
 const writeFact = vi.fn();
 function load() {
   const bindings: Record<string, unknown> = {
-    writeFact, profileValueDecision, CANONICAL_LABELS_FOR_PROMPT: "",
+    writeFact, appliedFactPayload, profileValueDecision, CANONICAL_LABELS_FOR_PROMPT: "",
     createClient: () => ({}),
     Deno: { env: { get: () => "" }, serve: () => {} },
     console: { log: () => {}, warn: () => {}, error: () => {} },

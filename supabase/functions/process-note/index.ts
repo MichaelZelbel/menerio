@@ -51,7 +51,7 @@ import {
 } from "../_shared/profile-fact-gate.ts";
 
 import { pgOrValue } from "../_shared/postgrest-filters.ts";
-import { factWritesPaused, suppressionKey, writeFact } from "../_shared/fact-store.ts";
+import { appliedFactPayload, factWritesPaused, suppressionKey, writeFact } from "../_shared/fact-store.ts";
 import { normalizeAttribute } from "../_shared/claims.ts";
 import {
   buildProfileTokenIndex,
@@ -606,8 +606,7 @@ async function prepareSuggestionForInsert(suggestion: ReviewSuggestion, preferen
           status: "auto_applied_unreviewed",
           target_entity_type: "claim",
           target_entity_id: insertedClaims[0],
-          // A bag becomes several claims; a Revert removes all of them.
-          payload: insertedClaims.length > 1 ? { ...suggestion.payload, claim_ids: insertedClaims } : suggestion.payload,
+          payload: appliedFactPayload(suggestion.payload, result),
           applied_at: new Date().toISOString(),
         };
       }

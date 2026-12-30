@@ -20,7 +20,7 @@ import {
 import { profileValueDecision, relationshipWriteDecision } from "./profile-integrity.ts";
 
 import { buildProfileTokenIndex, dedupIncomingProfileValue } from "./profile-dedup.ts";
-import { factWritesPaused, suppressionKey, writeFact } from "./fact-store.ts";
+import { appliedFactPayload, factWritesPaused, suppressionKey, writeFact } from "./fact-store.ts";
 import { normalizeAttribute } from "./claims.ts";
 import { selectAllRows } from "./paged-select.ts";
 
@@ -309,8 +309,7 @@ export async function prepareForInsert(
           status: "auto_applied_unreviewed",
           target_entity_type: "claim",
           target_entity_id: insertedClaims[0],
-          // A bag becomes several claims; a Revert removes all of them.
-          payload: insertedClaims.length > 1 ? { ...s.payload, claim_ids: insertedClaims } : s.payload,
+          payload: appliedFactPayload(s.payload, result),
           applied_at: new Date().toISOString(),
         };
       }

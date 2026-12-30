@@ -19,7 +19,7 @@ import {
   isSingleValueLabel,
   normalizeProfileValueForDedup,
 } from "../_shared/profile-canonical-schema.ts";
-import { factWritesPaused, suppressionKey, writeFact } from "../_shared/fact-store.ts";
+import { appliedFactPayload, factWritesPaused, suppressionKey, writeFact } from "../_shared/fact-store.ts";
 import { normalizeAttribute } from "../_shared/claims.ts";
 import { selectAllRows } from "../_shared/paged-select.ts";
 import { profileValueDecision, relationshipWriteDecision } from "../_shared/profile-integrity.ts";
@@ -370,8 +370,7 @@ async function applyLexiconFact(db: any, userId: string, s: any): Promise<any> {
       status: "auto_applied_unreviewed",
       target_entity_type: "claim",
       target_entity_id: insertedClaims[0],
-      // A bag becomes several claims; a Revert removes all of them.
-      payload: insertedClaims.length > 1 ? { ...s.payload, claim_ids: insertedClaims } : s.payload,
+      payload: appliedFactPayload(s.payload, result),
       applied_at: new Date().toISOString(),
     };
   }

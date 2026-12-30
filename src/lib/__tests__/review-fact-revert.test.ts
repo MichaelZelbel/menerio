@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { filterValue, type createFakeSupabase } from "@/test/fake-supabase";
 
 const fake = vi.hoisted(() => ({ current: null as ReturnType<typeof createFakeSupabase> | null }));
-const claims = vi.hoisted(() => ({ rows: [] as any[] }));
+const claims = vi.hoisted(() => ({ rows: [] as any[], ended: null as any, live: [] as any[] }));
 
 vi.mock("@/integrations/supabase/client", async () => {
   const { createFakeSupabase } = await import("@/test/fake-supabase");
   fake.current = createFakeSupabase((q) => {
+    // The value the reverted fact had ended, then whatever is current now.
+    if (q.table === "claims" && q.op === "select" && filterValue(q, "eq", "id")) return { data: claims.ended };
+    if (q.table === "claims" && q.op === "select" && filterValue(q, "eq", "attribute")) return { data: claims.live };
     if (q.table === "claims" && q.op === "select") return { data: claims.rows };
     if (q.table === "claims" && q.op === "delete") return { data: [{ id: filterValue(q, "eq", "id") }] };
     return undefined;
@@ -24,6 +27,8 @@ const claim = (id: string, value: string, rank = "normal") => ({
 beforeEach(() => {
   fake.current!.reset();
   claims.rows = [];
+  claims.ended = null;
+  claims.live = [];
 });
 
 describe("review queue: rolling back an applied profile fact", () => {
@@ -44,6 +49,34 @@ describe("review queue: rolling back an applied profile fact", () => {
       "contact:p1:languages:german",
       "contact:p1:languages:english",
     ]);
+  });
+
+  describe("a value the wrong fact had ended", () => {
+    const item = {
+      user_id: "user-1", target_entity_id: "c1", target_entity_type: "claim",
+      payload: { closed_claims: [{ id: "berlin", on: "2026-09-28" }] },
+    };
+    beforeEach(() => {
+      claims.rows = [claim("c1", "London")];
+      claims.ended = { id: "berlin", subject_type: "contact", subject_id: "p1", attribute: "current-city", valid_to: "2026-09-28" };
+    });
+
+    it("is current again", async () => {
+      await revertFactItem(item);
+      const [open] = fake.current!.on("claims", "update");
+      expect(open.payload).toEqual({ valid_to: null });
+      expect(filterValue(open, "eq", "id")).toBe("berlin");
+      expect(filterValue(open, "eq", "user_id")).toBe("user-1");
+    });
+
+    it("stays ended when another value is current, or when its end was changed since", async () => {
+      claims.live = [{ id: "porto" }];
+      await revertFactItem(item);
+      claims.live = [];
+      claims.ended = { ...claims.ended, valid_to: "2026-05-01" };
+      await revertFactItem(item);
+      expect(fake.current!.on("claims", "update")).toHaveLength(0);
+    });
   });
 
   it("refuses items the switch marked not revertible, or whose entry was missing", async () => {
