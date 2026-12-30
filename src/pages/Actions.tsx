@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { showToast } from "@/lib/toast";
 import { isPastDay, parseDateOnly } from "@/lib/local-date";
 import { dbErrorMessage } from "@/lib/function-error";
+import { fetchAllPages } from "@/lib/postgrest";
 import { SEOHead } from "@/components/SEOHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,14 +85,18 @@ export default function Actions() {
     queryKey: ["action_items", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("action_items")
-        .select("*")
-        .eq("user_id", user!.id)
-        .neq("status", "dismissed")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return ((data || []) as unknown) as ActionItem[];
+      // Page by page: one plain select stops at 1,000 rows without a word, so
+      // with 1,500 items the page showed 1,000 and counted wrong.
+      return fetchAllPages<ActionItem>((from, to) =>
+        supabase
+          .from("action_items")
+          .select("*")
+          .eq("user_id", user!.id)
+          .neq("status", "dismissed")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
     },
   });
   const items = itemsData ?? [];
@@ -101,11 +106,14 @@ export default function Actions() {
     queryKey: ["contacts_map", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data } = await supabase
-        .from("contacts" as any)
-        .select("id, name")
-        .eq("user_id", user!.id);
-      return (data as any[]) || [];
+      return fetchAllPages<{ id: string; name: string }>((from, to) =>
+        supabase
+          .from("contacts")
+          .select("id, name")
+          .eq("user_id", user!.id)
+          .order("id")
+          .range(from, to),
+      ).catch(() => []);
     },
   });
 
@@ -114,12 +122,15 @@ export default function Actions() {
     queryKey: ["notes_map", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data } = await supabase
-        .from("notes")
-        .select("id, title")
-        .eq("user_id", user!.id)
-        .eq("is_trashed", false);
-      return data || [];
+      return fetchAllPages<{ id: string; title: string | null }>((from, to) =>
+        supabase
+          .from("notes")
+          .select("id, title")
+          .eq("user_id", user!.id)
+          .eq("is_trashed", false)
+          .order("id")
+          .range(from, to),
+      ).catch(() => []);
     },
   });
 
