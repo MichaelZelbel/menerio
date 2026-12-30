@@ -16,7 +16,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: () => ({
       delete: () => {
-        const done: any = { eq: () => done, then: (res: (v: unknown) => void) => res({ error: null }) };
+        const done = { eq: () => done, then: (res: (v: unknown) => void) => res({ error: null }) };
         return done;
       },
     }),

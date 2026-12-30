@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { showToast } from "@/lib/toast";
 import { usePeopleSync } from "@/hooks/usePeopleSync";
-import { removePersonLeftovers } from "@/lib/person-leftovers";
+import { removePersonLeftovers, type Deleter } from "@/lib/person-leftovers";
 import { userErrorMessage } from "@/lib/function-error";
 
 export interface Person {
@@ -219,7 +219,7 @@ export function useDeletePerson() {
       if (error) throw error;
       // Documents, profile chat, "took part" marks and open suggestions are not
       // cascaded by the database; clear them so nothing about the person stays.
-      await removePersonLeftovers(supabase as any, id);
+      await removePersonLeftovers(supabase as unknown as Deleter, id);
       // Now retire the mirrored vault file — the sync log still knows its
       // path. Best-effort; the sweep's retire pass is the backstop.
       const affectedGroupIds = await deleteEntityFile("person", id);

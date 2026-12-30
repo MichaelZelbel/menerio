@@ -1,21 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-import { PERSON_LEFTOVERS, removePersonLeftovers } from "./person-leftovers";
+import { PERSON_LEFTOVERS, removePersonLeftovers, type Deleter } from "./person-leftovers";
 
 function fakeClient(failTable?: string) {
   const calls: string[] = [];
-  const client = {
+  const client: Deleter = {
     from: (table: string) => ({
       delete: () => {
         const filters: string[] = [];
-        const q: any = {
+        const q: ReturnType<ReturnType<Deleter["from"]>["delete"]> = {
           eq: (c: string, v: string) => {
             filters.push(`${c}=${v}`);
             return q;
           },
-          then: (res: (v: unknown) => void) => {
+          then: ((res: (v: { error: unknown }) => unknown) => {
             calls.push(`${table}:${filters.join("&")}`);
-            res({ error: table === failTable ? { message: "permission denied for table" } : null });
-          },
+            return Promise.resolve(res({ error: table === failTable ? { message: "permission denied for table" } : null }));
+          }) as PromiseLike<{ error: unknown }>["then"],
         };
         return q;
       },

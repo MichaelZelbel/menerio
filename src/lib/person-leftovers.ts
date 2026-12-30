@@ -22,10 +22,12 @@ export const PERSON_LEFTOVERS: Leftover[] = [
   { table: "review_queue", column: "target_entity_id", where: ["status", "pending"] },
 ];
 
-interface Deleter {
-  from: (table: string) => {
-    delete: () => { eq: (column: string, value: string) => any };
-  };
+interface DeleteQuery extends PromiseLike<{ error: unknown }> {
+  eq: (column: string, value: string) => DeleteQuery;
+}
+
+export interface Deleter {
+  from: (table: string) => { delete: () => DeleteQuery };
 }
 
 /** Best effort: the person is already gone, so a failure here is logged and never stops the delete. */
