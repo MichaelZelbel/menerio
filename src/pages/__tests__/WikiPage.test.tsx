@@ -9,7 +9,9 @@ const pages: Row[] = [
   { id: "pa", slug: "alpha", title: "Alpha", summary: null, content: "Alpha body", page_type: "concept", source_count: 0, updated_at: "2026-09-01T00:00:00Z" },
   { id: "pb", slug: "beta", title: "Beta", summary: null, content: "Beta body", page_type: "concept", source_count: 0, updated_at: "2026-09-01T00:00:00Z" },
 ];
-const state = { pageReadFails: false };
+const state = { pageReadFails: false, invokeData: null as unknown };
+const toastInfo = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { info: (m: string) => toastInfo(m), success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 function query(table: string) {
   const filters: [string, unknown][] = [];
@@ -34,7 +36,7 @@ function query(table: string) {
 }
 
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { from: (table: string) => query(table), rpc: async () => ({ error: null }), functions: { invoke: async () => ({ data: null, error: null }) } },
+  supabase: { from: (table: string) => query(table), rpc: async () => ({ error: null }), functions: { invoke: async () => ({ data: state.invokeData, error: null }) } },
 }));
 const user = { id: "u1" };
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user }) }));
@@ -105,5 +107,16 @@ describe("WikiPage", () => {
     expect(await screen.findByText("This page could not be loaded")).toBeInTheDocument();
     expect(screen.queryByText("This page doesn't exist yet.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("says a person's page is closed to AI, instead of 'try again later'", async () => {
+    pages[1].ai_readable = false;
+    state.invokeData = { accepted: true, total: 0 };
+    renderAt("beta");
+    fireEvent.click(await screen.findByRole("button", { name: /reformat/i }));
+    await waitFor(() => expect(toastInfo).toHaveBeenCalled());
+    expect(toastInfo.mock.calls[0][0]).toMatch(/marked sensitive/);
+    delete pages[1].ai_readable;
+    state.invokeData = null;
   });
 });

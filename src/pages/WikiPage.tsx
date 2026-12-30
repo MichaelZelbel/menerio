@@ -281,8 +281,15 @@ export default function WikiPage() {
       if (error) throw error;
       return { page, total: (data as { total?: number } | null)?.total ?? 1 };
     },
-    onSuccess: ({ page: before, total }) => {
+    onSuccess: async ({ page: before, total }) => {
       if (total === 0) {
+        // A page about a person marked sensitive is closed to AI for good; "try
+        // again later" would be wrong for it.
+        const { data: closed } = await supabase.from("wiki_pages").select("ai_readable").eq("id", before.id).maybeSingle();
+        if ((closed as { ai_readable?: boolean } | null)?.ai_readable === false) {
+          toast.info("This page is about a person marked sensitive, so AI does not rewrite it.");
+          return;
+        }
         // The function skips a page whose recent attempts failed on this
         // same content; nothing was started, so there is nothing to wait for.
         toast.info("This page cannot be reformatted right now. Try again later.");
