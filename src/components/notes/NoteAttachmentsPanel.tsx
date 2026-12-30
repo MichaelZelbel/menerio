@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MediaDetailDialog, MediaDetailItem } from "@/components/media/MediaDetailDialog";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface Props {
   noteId: string;
@@ -118,7 +119,7 @@ export function NoteAttachmentsPanel({ noteId }: Props) {
                   },
                   {
                     onSuccess: () => toast.success("Reanalyzing…"),
-                    onError: (err: Error) => toast.error(err.message),
+                    onError: (err: Error) => toast.error(userErrorMessage(err, "Could not analyze the file again. Please try again.")),
                   },
                 )
               }

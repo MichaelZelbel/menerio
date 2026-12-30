@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { showToast } from "@/lib/toast";
 import { BRAND } from "@/lib/brand";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface ConflictEntry {
   id: string;
@@ -95,7 +96,7 @@ export function SyncConflictsPanel() {
       qc.invalidateQueries({ queryKey: ["contact_group_memberships"] });
       showToast.success("Conflict resolved");
     },
-    onError: (err: any) => showToast.error(err?.message || "Failed to resolve conflict"),
+    onError: (err: any) => showToast.error(userErrorMessage(err, "Failed to resolve conflict")),
   });
 
   const resolveMutation = useMutation({

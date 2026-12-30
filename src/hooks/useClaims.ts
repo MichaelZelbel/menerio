@@ -10,6 +10,7 @@ import {
   invokeWriteFact,
   retractFact,
 } from "@/hooks/useFacts";
+import { userErrorMessage } from "@/lib/function-error";
 
 export type { Claim } from "@/lib/claims";
 
@@ -101,7 +102,7 @@ export function useAddClaim() {
       if (told.kind === "success") showToast.success(told.message);
       else showToast.info(told.message);
     },
-    onError: (e: any) => showToast.error(e.message ?? "Could not add the fact"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not add the fact")),
   });
 }
 
@@ -122,7 +123,7 @@ export function useUpdateClaim() {
       invalidateClaimViews(qc);
       showToast.success("Fact updated");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Could not update the fact"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not update the fact")),
   });
 }
 
@@ -139,7 +140,7 @@ export function useEndClaim() {
       invalidateClaimViews(qc);
       showToast.success("Marked as no longer true and kept in history");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Could not update the fact"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not update the fact")),
   });
 }
 
@@ -166,6 +167,6 @@ export function useDeleteClaim() {
       invalidateFactViews(qc);
       showToast.success("Fact removed. It will not be suggested again.");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Could not remove the fact"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not remove the fact")),
   });
 }

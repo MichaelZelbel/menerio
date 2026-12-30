@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { X, Plus, UserCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { BRAND } from "@/lib/brand";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface SelfAlias {
   id: string;
@@ -74,7 +75,7 @@ export function SelfRecognitionSection() {
       setNewAlias("");
       qc.invalidateQueries({ queryKey: ["self-aliases", userId] });
     },
-    onError: (e: any) => toast.error(e.message ?? "Failed to add alias"),
+    onError: (e: any) => toast.error(userErrorMessage(e, "Failed to add alias")),
   });
 
   const removeAlias = useMutation({

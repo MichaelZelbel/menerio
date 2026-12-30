@@ -76,7 +76,7 @@ export function isOutOfCredits(details: Pick<FunctionErrorDetails, "status" | "c
 // A function's own error text is shown only when it reads like a sentence for
 // people: short, and free of the markers of database or runtime internals.
 const TECHNICAL_TEXT =
-  /violates|constraint|duplicate key|relation "|column "|syntax error|jwt|pgrst|postgrest|stack|undefined|null value|typeerror|referenceerror|non-2xx|edge function|status code|\bat \w+ \(|https?:\/\//i;
+  /violates|constraint|duplicate key|relation "|column "|syntax error|jwt|pgrst|postgrest|stack|undefined|null value|typeerror|referenceerror|non-2xx|edge function|status code|\bat \w+ \(|https?:\/\/|permission denied|row-level security|schema cache|invalid input|does not exist|could not find|function \w+\(|\bsqlstate\b|\bpg_|deadlock|canceling statement/i;
 
 function presentable(message: string | null | undefined): string | null {
   const text = (message ?? "").trim();
@@ -104,6 +104,22 @@ export async function functionErrorMessage(error: unknown, fallback: string): Pr
 export function dbErrorMessage(error: unknown, fallback: string): string {
   if (isNetworkError(error)) return OFFLINE_MESSAGE;
   return fallback;
+}
+
+/**
+ * The sentence for a failed save that may carry one of our own messages. A
+ * hook that throws "A value is required" or "The start has to be before the day
+ * it ended" wants that sentence shown; a database answer (`code`, `details`,
+ * `hint`, "violates ...", "permission denied ...") never is. Anything else
+ * falls back to `fallback`, and offline gets its own message.
+ */
+export function userErrorMessage(error: unknown, fallback: string): string {
+  if (isNetworkError(error)) return OFFLINE_MESSAGE;
+  const e = error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown } | null;
+  if (!e || typeof e !== "object") return fallback;
+  const fromDatabase = typeof e.code === "string" || e.details !== undefined || e.hint !== undefined;
+  if (fromDatabase) return fallback;
+  return presentable(typeof e.message === "string" ? e.message : null) ?? fallback;
 }
 
 /**

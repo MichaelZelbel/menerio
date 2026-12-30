@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface PersonDocument {
   id: string;
@@ -45,7 +46,7 @@ export function PersonDocuments({ personId, personName }: { personId: string; pe
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     const { data, error } = await supabase.from("person_documents" as any).select("id, user_id, person_id, title, content, doc_type, memory_type, embedding_updated_at, created_at, updated_at").eq("user_id", user.id).eq("person_id", personId).order("updated_at", { ascending: false });
-    if (error) toast({ variant: "destructive", title: "Failed to load documents", description: error.message });
+    if (error) toast({ variant: "destructive", title: "Failed to load documents", description: userErrorMessage(error, "Please try again.") });
     setDocuments((data || []) as unknown as PersonDocument[]);
     setLoading(false);
   }, [personId, toast]);
@@ -60,7 +61,7 @@ export function PersonDocuments({ personId, personName }: { personId: string; pe
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     const { data, error } = await supabase.from("person_documents" as any).insert({ user_id: user.id, person_id: personId, title: memoryType === "short_term" ? "New Note" : "New Memory", content: "", memory_type: memoryType, doc_type: "other" }).select().single();
-    if (error) return toast({ variant: "destructive", title: "Failed to create document", description: error.message });
+    if (error) return toast({ variant: "destructive", title: "Failed to create document", description: userErrorMessage(error, "Please try again.") });
     openDocument(data as unknown as PersonDocument);
     await loadDocuments();
   };
@@ -71,7 +72,7 @@ export function PersonDocuments({ personId, personName }: { personId: string; pe
       const { error } = await supabase.functions.invoke("embed-document", { body: { documentId } });
       if (error) throw error;
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Indexing failed", description: error?.message });
+      toast({ variant: "destructive", title: "Indexing failed", description: userErrorMessage(error, "Please try again.") });
     } finally {
       setEmbedding(false);
     }
@@ -83,7 +84,7 @@ export function PersonDocuments({ personId, personName }: { personId: string; pe
     const { error } = await supabase.from("person_documents" as any).update({ title: editTitle, content: editContent, doc_type: editDocType }).eq("id", selectedDoc.id);
     if (error) {
       setSaving(false);
-      return toast({ variant: "destructive", title: "Failed to save", description: error.message });
+      return toast({ variant: "destructive", title: "Failed to save", description: userErrorMessage(error, "Please try again.") });
     }
     if (selectedDoc.memory_type === "long_term" && editContent.trim()) await embedDocument(selectedDoc.id);
     toast({ title: "Saved" });
@@ -95,7 +96,7 @@ export function PersonDocuments({ personId, personName }: { personId: string; pe
   const deleteDocument = async () => {
     if (!deleteDocId) return;
     const { error } = await supabase.from("person_documents" as any).delete().eq("id", deleteDocId);
-    if (error) return toast({ variant: "destructive", title: "Failed to delete", description: error.message });
+    if (error) return toast({ variant: "destructive", title: "Failed to delete", description: userErrorMessage(error, "Please try again.") });
     if (selectedDoc?.id === deleteDocId) setSelectedDoc(null);
     setDeleteDocId(null);
     await loadDocuments();

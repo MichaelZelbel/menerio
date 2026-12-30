@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { deleteProfileSection } from "@/lib/profile-section-delete";
 import { useAuth } from "@/contexts/AuthContext";
 import { showToast } from "@/lib/toast";
+import { userErrorMessage } from "@/lib/function-error";
 
 export interface ProfileCategory {
   id: string;
@@ -127,7 +128,7 @@ export function useProfile() {
       if (error) throw error;
     },
     onSuccess: () => invalidateProfile(qc, "profile-categories"),
-    onError: (error: Error) => showToast.error(error?.message || "Could not create the default sections"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not create the default sections")),
   });
 
   const upsertCategory = useMutation({
@@ -144,7 +145,7 @@ export function useProfile() {
       invalidateProfile(qc, "profile-categories");
       showToast.success("Category saved");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not save the category"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not save the category")),
   });
 
   const deleteCategory = useMutation({
@@ -157,7 +158,7 @@ export function useProfile() {
       invalidateProfile(qc, "profile-facts");
       showToast.success("Category deleted");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not delete the category"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not delete the category")),
   });
 
   const upsertInstruction = useMutation({
@@ -174,7 +175,7 @@ export function useProfile() {
       invalidateProfile(qc, "agent-instructions");
       showToast.success("Instruction saved");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not save the instruction"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not save the instruction")),
   });
 
   const deleteInstruction = useMutation({
@@ -186,7 +187,7 @@ export function useProfile() {
       invalidateProfile(qc, "agent-instructions");
       showToast.success("Instruction deleted");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not delete the instruction"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not delete the instruction")),
   });
 
   const upsertView = useMutation({
@@ -214,7 +215,7 @@ export function useProfile() {
       qc.invalidateQueries({ queryKey: ["profile-views"] });
       showToast.success("View saved");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not save the view"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not save the view")),
   });
 
   const deleteView = useMutation({
@@ -226,7 +227,7 @@ export function useProfile() {
       qc.invalidateQueries({ queryKey: ["profile-views"] });
       showToast.success("View deleted");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not delete the view"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not delete the view")),
   });
 
   return {

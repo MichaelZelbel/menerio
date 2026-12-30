@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { supabase } from "@/integrations/supabase/client";
 import { showToast } from "@/lib/toast";
 import { invalidateFactViews, retractFact } from "@/hooks/useFacts";
+import { userErrorMessage } from "@/lib/function-error";
 
 /**
  * Drop every cached view of the data a footprint removal deletes. These are
@@ -182,7 +183,7 @@ export function useRemoveFootprintItem(noteId: string | null) {
       invalidateDerivedData(qc);
       showToast.success("Removed");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Failed to remove"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Failed to remove")),
   });
 }
 
@@ -218,6 +219,6 @@ export function useRemoveAllFootprint(noteId: string | null) {
       invalidateDerivedData(qc);
       showToast.success("All derived data removed");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Failed to remove"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Failed to remove")),
   });
 }

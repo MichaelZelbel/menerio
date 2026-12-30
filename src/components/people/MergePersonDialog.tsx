@@ -30,6 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Search, User, ArrowRight, Loader2, UserCheck } from "lucide-react";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface Person {
   id: string;
@@ -145,7 +146,7 @@ export function MergePersonDialog({
       onMergeComplete();
     },
     onError: (err: any) => {
-      showToast.error("Merge failed: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Merge failed. Please try again."));
     },
   });
 

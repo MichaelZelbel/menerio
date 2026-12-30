@@ -20,6 +20,7 @@ import {
   FileText,
   Link2,
 } from "lucide-react";
+import { userErrorMessage } from "@/lib/function-error";
 
 const SYNC_COLORS: Record<string, string> = {
   synced: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
@@ -71,7 +72,7 @@ export function ExternalNotePanel({ note }: ExternalNotePanelProps) {
       if (data?.error) throw new Error(data.error);
       showToast.success(data.message || "Patch sent");
     } catch (err: any) {
-      showToast.error(err.message || "Failed to send patch");
+      showToast.error(userErrorMessage(err, "Failed to send patch"));
     } finally {
       setPatchingField(null);
     }

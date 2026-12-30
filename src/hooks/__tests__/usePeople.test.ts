@@ -15,7 +15,10 @@ vi.mock("@/lib/toast", () => ({
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: () => ({
-      delete: () => ({ eq: async () => ({ error: null }) }),
+      delete: () => {
+        const done: any = { eq: () => done, then: (res: (v: unknown) => void) => res({ error: null }) };
+        return done;
+      },
     }),
   },
 }));

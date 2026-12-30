@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { showToast } from "@/lib/toast";
 import { usePeopleSync } from "@/hooks/usePeopleSync";
 import { removePersonLeftovers } from "@/lib/person-leftovers";
+import { userErrorMessage } from "@/lib/function-error";
 
 export interface Person {
   id: string;
@@ -172,7 +173,7 @@ export function useCreatePerson() {
       triggerPeopleSync();
       showToast.success("Person added");
     },
-    onError: (e: any) => showToast.error(e.message),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not add the person. Please try again.")),
   });
 }
 
@@ -201,7 +202,7 @@ export function useUpdatePerson() {
       qc.invalidateQueries({ queryKey: ["world-entities"] });
       triggerPeopleSync();
     },
-    onError: (e: any) => showToast.error(e.message),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not save the person. Please try again.")),
   });
 }
 
@@ -240,7 +241,7 @@ export function useDeletePerson() {
     },
     // Both callers only pass onSuccess; a refused delete used to close the
     // confirm dialog with the person still there and nothing said.
-    onError: (e: Error) => showToast.error(e?.message ?? "Could not remove the person"),
+    onError: (e: Error) => showToast.error(userErrorMessage(e, "Could not remove the person")),
   });
 }
 
@@ -276,7 +277,7 @@ export function useToggleFavoritePerson() {
     },
     onError: (e: any, _vars, context) => {
       context?.previous.forEach(([key, data]) => qc.setQueryData(key, data));
-      showToast.error(e.message ?? "Failed to update favorite");
+      showToast.error(userErrorMessage(e, "Failed to update favorite"));
     },
     onSettled: (_data, _err, _vars, context) => {
       qc.invalidateQueries({ queryKey: context?.queryKey ?? ["contacts", user?.id] });

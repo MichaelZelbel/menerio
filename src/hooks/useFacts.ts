@@ -9,6 +9,7 @@ import { reviewByFor, todayISO } from "@/lib/claims";
 import { taxonomyBySlug, taxonomyOrder } from "@/lib/profile-taxonomy";
 import type { ProfileCategory } from "@/hooks/useProfile";
 import { BRAND } from "@/lib/brand";
+import { userErrorMessage } from "@/lib/function-error";
 
 /**
  * Facts on a person page (docs/plans/one-fact-store.md, 3.5 and 3.7).
@@ -553,7 +554,7 @@ export function useFacts(subject: FactSubject | null) {
     else if (subject?.type === "self") triggerPeopleSync();
   };
 
-  const onError = (error: Error) => showToast.error(error?.message || "Could not save the change");
+  const onError = (error: Error) => showToast.error(userErrorMessage(error, "Could not save the change"));
 
   const subjectBody = (): Pick<WriteFactBody, "contact_id" | "entity_id"> =>
     subject?.type === "contact"

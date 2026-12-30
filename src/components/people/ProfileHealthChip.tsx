@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { showToast } from "@/lib/toast";
 import { Loader2, ShieldCheck, ShieldAlert } from "lucide-react";
+import { userErrorMessage } from "@/lib/function-error";
 
 type LintResult = {
   /** Integrity violations by kind (relationships, facts). Counted whatever the kind is called. */
@@ -31,7 +32,7 @@ export function ProfileHealthChip({ contactId }: { contactId: string }) {
       if (error) throw error;
       setResult(data as LintResult);
     } catch (err) {
-      showToast.error("Could not check profile health: " + ((err as Error).message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Could not check profile health. Please try again."));
     } finally {
       setRunning(false);
     }

@@ -6,6 +6,7 @@ import {
   dbErrorMessage,
   functionErrorMessage,
   isNetworkError,
+  userErrorMessage,
   readFunctionError,
 } from "../function-error";
 
@@ -64,5 +65,40 @@ describe("actionErrorMessage", () => {
   it("keeps the sentence of an Error and names a network failure", () => {
     expect(actionErrorMessage(new Error("A folder with this name exists"), "creating the folder")).toBe("A folder with this name exists");
     expect(actionErrorMessage(new TypeError("Failed to fetch"), "creating the note")).toContain("reach the server");
+  });
+});
+
+describe("userErrorMessage", () => {
+  const fallback = "Could not save. Please try again.";
+
+  it("shows our own plain sentences", () => {
+    expect(userErrorMessage(new Error("A value is required"), fallback)).toBe("A value is required");
+    expect(userErrorMessage(new Error("The start has to be before the day it ended (2026-01-02)."), fallback)).toBe(
+      "The start has to be before the day it ended (2026-01-02).",
+    );
+  });
+
+  it("never shows what the database said", () => {
+    const rows = [
+      { message: 'new row for relation "contacts" violates check constraint "contacts_name_check"', code: "23514", details: null, hint: null },
+      { message: "permission denied for table person_documents", code: "42501" },
+      { message: 'duplicate key value violates unique constraint "contacts_pkey"' },
+      { message: 'Could not find the "foo" column of "notes" in the schema cache' },
+      { message: "JWT expired" },
+      { message: "invalid input syntax for type uuid: \"abc\"" },
+      { message: "Edge Function returned a non-2xx status code" },
+    ];
+    for (const row of rows) expect(userErrorMessage(row, fallback)).toBe(fallback);
+  });
+
+  it("uses the fallback for anything that is not an error with text", () => {
+    expect(userErrorMessage(null, fallback)).toBe(fallback);
+    expect(userErrorMessage("boom", fallback)).toBe(fallback);
+    expect(userErrorMessage(new Error(""), fallback)).toBe(fallback);
+    expect(userErrorMessage(new Error("x".repeat(300)), fallback)).toBe(fallback);
+  });
+
+  it("says offline when there was no connection", () => {
+    expect(userErrorMessage(new TypeError("Failed to fetch"), fallback)).toBe(OFFLINE_MESSAGE);
   });
 });

@@ -38,6 +38,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { showToast } from "@/lib/toast";
+import { userErrorMessage } from "@/lib/function-error";
 
 export interface RelationshipMilestone {
   id: string;
@@ -236,7 +237,7 @@ export function RelationshipsSection({ contactId, contactName, milestones = [] }
           if (isDuplicateRelationshipError(err)) {
             showToast.error("This relationship already exists");
           } else {
-            showToast.error(err.message || "Failed to save");
+            showToast.error(userErrorMessage(err, "Failed to save"));
           }
         },
       }
@@ -268,7 +269,7 @@ export function RelationshipsSection({ contactId, contactName, milestones = [] }
   const handleDelete = (id: string) => {
     deleteRelationship.mutate(id, {
       onSuccess: () => showToast.success("Relationship removed"),
-      onError: (err: any) => showToast.error(err.message || "Failed to delete"),
+      onError: (err: any) => showToast.error(userErrorMessage(err, "Failed to delete")),
     });
   };
 

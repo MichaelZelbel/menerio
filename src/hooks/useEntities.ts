@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { showToast } from "@/lib/toast";
 import { ilikeContains } from "@/lib/postgrest";
+import { userErrorMessage } from "@/lib/function-error";
 
 /**
  * Non-person things in a user's life: places, organizations, projects,
@@ -92,7 +93,7 @@ export function useCreateEntity() {
       qc.invalidateQueries({ queryKey: ["world-entities"] });
       showToast.success("Added");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Could not add it"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not add it")),
   });
 }
 
@@ -114,7 +115,7 @@ export function useUpdateEntity() {
       qc.invalidateQueries({ queryKey: ["world-entities"] });
       showToast.success("Saved");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Could not save"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not save")),
   });
 }
 
@@ -133,7 +134,7 @@ export function useDeleteEntity() {
       qc.invalidateQueries({ queryKey: ["world-claims"] });
       showToast.success("Removed");
     },
-    onError: (e: any) => showToast.error(e.message ?? "Could not remove it"),
+    onError: (e: any) => showToast.error(userErrorMessage(e, "Could not remove it")),
   });
 }
 

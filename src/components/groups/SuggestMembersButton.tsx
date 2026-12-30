@@ -6,6 +6,7 @@ import { useAICredits } from "@/hooks/useAICredits";
 import { showToast } from "@/lib/toast";
 import { functionErrorMessage } from "@/lib/function-error";
 import { triggerCreditsRefresh } from "@/lib/credits-events";
+import { userErrorMessage } from "@/lib/function-error";
 
 type SuggestMembersResult = {
   suggestions_added: number;
@@ -38,7 +39,7 @@ export function SuggestMembersButton({ groupId }: { groupId: string }) {
       if (result.auto_applied) showToast.success(`${result.auto_applied} member${result.auto_applied === 1 ? "" : "s"} added${added > 0 ? ` · ${added} in Review Queue` : ""}`);
       else showToast.success(`${result.suggestions_added} suggestion${result.suggestions_added === 1 ? "" : "s"} added to Review Queue`);
     },
-    onError: (error: Error) => showToast.error(error.message || "Could not suggest members"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not suggest members")),
   });
 
   return (

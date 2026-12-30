@@ -10,6 +10,7 @@ import { parseDateOnly } from "@/lib/local-date";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import AddEventDialog, { type EditMomentData, type TimelineContact } from "@/components/timeline/AddEventDialog";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface MomentEntry {
   id: string;
@@ -47,7 +48,7 @@ export function PersonTimeline({ personId, personName, people, onAskMira }: Pers
       .select("moment_id")
       .eq("person_id", personId);
     if (participantError) {
-      toast({ variant: "destructive", title: "Failed to load timeline", description: participantError.message });
+      toast({ variant: "destructive", title: "Failed to load timeline", description: userErrorMessage(participantError, "Please try again.") });
       setLoading(false);
       return;
     }
@@ -63,7 +64,7 @@ export function PersonTimeline({ personId, personName, people, onAskMira }: Pers
     else query = query.eq("person_id", personId);
 
     const { data, error } = await query;
-    if (error) toast({ variant: "destructive", title: "Failed to load timeline", description: error.message });
+    if (error) toast({ variant: "destructive", title: "Failed to load timeline", description: userErrorMessage(error, "Please try again.") });
     const momentIds = (data || []).map((m: any) => m.id);
     const participantMap = new Map<string, string[]>();
     if (momentIds.length > 0) {
@@ -85,7 +86,7 @@ export function PersonTimeline({ personId, personName, people, onAskMira }: Pers
     // participants and provenance) for no reason. Setting deleted_at hides it
     // the same way while leaving the row intact.
     const { error } = await supabase.from("moments" as any).update({ deleted_at: new Date().toISOString() }).eq("id", entry.id);
-    if (error) return toast({ variant: "destructive", title: "Failed to delete", description: error.message });
+    if (error) return toast({ variant: "destructive", title: "Failed to delete", description: userErrorMessage(error, "Please try again.") });
     toast({ title: "Deleted" });
     loadTimeline();
   };

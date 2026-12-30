@@ -7,6 +7,7 @@ import { ProfileIcon } from "./ProfileIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { showToast } from "@/lib/toast";
 import type { ProfileCategory } from "@/hooks/useProfile";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface Suggestion {
   category_slug: string;
@@ -121,7 +122,7 @@ export function ProfileSuggestions({ categories, factCount, noteCount, onAccept 
       }
     } catch (err: any) {
       console.error(err);
-      showToast.error(err.message || "Failed to generate suggestions");
+      showToast.error(userErrorMessage(err, "Failed to generate suggestions"));
     } finally {
       setLoading(false);
     }

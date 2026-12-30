@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { showToast } from "@/lib/toast";
+import { userErrorMessage } from "@/lib/function-error";
 
 export type AiVisibility = "visible" | "hidden";
 export type AiKind = "notes" | "contacts" | "moments" | "collection_items" | "action_items";
@@ -43,7 +44,7 @@ export function useToggleAiVisibility(kind: AiKind) {
       );
     },
     onError: (e: any) => {
-      showToast.error(e.message ?? "Failed to update AI visibility");
+      showToast.error(userErrorMessage(e, "Failed to update AI visibility"));
     },
   });
 }
@@ -76,7 +77,7 @@ export function useToggleSensitivePerson() {
       );
     },
     onError: (e: any) => {
-      showToast.error(e.message ?? "Failed to update sensitive flag");
+      showToast.error(userErrorMessage(e, "Failed to update sensitive flag"));
     },
   });
 }

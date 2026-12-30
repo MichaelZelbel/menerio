@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Chat } from "@/components/people/conversation/Chat";
 import { cn } from "@/lib/utils";
+import { userErrorMessage } from "@/lib/function-error";
 
 const TONES = [
   { label: "Loving", value: "loving", icon: Heart },
@@ -62,7 +63,7 @@ export function ConversationTab({ personId, personName, initialContext = "" }: C
     const payload = { ...updates, conversation_updated_at: new Date().toISOString() };
     const { error } = await supabase.from("contacts" as any).update(payload).eq("id", personId);
     if (error) {
-      toast({ variant: "destructive", title: "Save failed", description: error.message });
+      toast({ variant: "destructive", title: "Save failed", description: userErrorMessage(error, "Please try again.") });
       return;
     }
     setLastUpdated(payload.conversation_updated_at);
@@ -80,7 +81,7 @@ export function ConversationTab({ personId, personName, initialContext = "" }: C
     const { error } = await supabase.from("contacts" as any).update({ conversation_context: null, conversation_intent: null, conversation_preset_tone: null, conversation_custom_tone: null, conversation_updated_at: null }).eq("id", personId);
     if (error) {
       // Emptying the fields anyway would show a clear that never reached the database.
-      toast({ variant: "destructive", title: "Clear failed", description: error.message });
+      toast({ variant: "destructive", title: "Clear failed", description: userErrorMessage(error, "Please try again.") });
       return;
     }
     setContext(""); setIntent(""); setPresetTone(""); setCustomTone(""); setLastUpdated(null);

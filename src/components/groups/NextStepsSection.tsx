@@ -20,6 +20,7 @@ import { showToast } from "@/lib/toast";
 import { dbErrorMessage, functionErrorMessage } from "@/lib/function-error";
 import { localDateISO, parseDateOnly } from "@/lib/local-date";
 import { triggerCreditsRefresh } from "@/lib/credits-events";
+import { userErrorMessage } from "@/lib/function-error";
 
 const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 
@@ -96,7 +97,7 @@ export function NextStepsSection({ group, membership }: { group: ContactGroup; m
       triggerCreditsRefresh();
       showToast.success("Next step suggested");
     },
-    onError: (error: Error) => showToast.error(error.message || "Could not suggest next step"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not suggest next step")),
   });
 
   return (

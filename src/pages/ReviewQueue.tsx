@@ -48,6 +48,7 @@ import {
 import { BRAND } from "@/lib/brand";
 import { SEOHead } from "@/components/SEOHead";
 import { LoadErrorState } from "@/components/collections/LoadErrorState";
+import { userErrorMessage } from "@/lib/function-error";
 
 const typeConfig: Record<string, { icon: typeof UserPlus; label: string; color: string }> = {
   add_contact: { icon: UserPlus, label: "Add to People", color: "text-green-500" },
@@ -107,7 +108,7 @@ export default function ReviewQueue() {
       .update({ status: "reviewed", reviewed_at: new Date().toISOString() })
       .eq("id", revision.id);
     if (error) {
-      showToast.error("Could not review Lexicon update: " + error.message);
+      showToast.error(userErrorMessage(error, "Could not review Lexicon update. Please try again."));
       return;
     }
     refreshReviewQueues();
@@ -124,7 +125,7 @@ export default function ReviewQueue() {
     try {
       await rollbackWikiRevisionById(rollbackWikiRevision.id);
     } catch (error: any) {
-      showToast.error("Could not roll back Lexicon update: " + (error.message || "Unknown error"));
+      showToast.error(userErrorMessage(error, "Could not roll back Lexicon update. Please try again."));
       return;
     }
     setRollbackWikiRevision(null);
@@ -225,7 +226,7 @@ export default function ReviewQueue() {
         body: { action: "accept_profile_entry", review_id: item.id },
       });
       if (error || !data?.ok) {
-        showToast.error("Failed to add profile entry: " + (error?.message || data?.reason || "Unknown error"));
+        showToast.error(userErrorMessage(error, "Failed to add profile entry. Please try again."));
         refreshReviewQueues();
         return;
       }
@@ -235,7 +236,7 @@ export default function ReviewQueue() {
       const outcome = data.outcome === "already_exists" ? "Already in profile" : data.outcome === "merged_list" ? "Merged into profile" : "Added to profile";
       showToast.success(outcome);
     } catch (err: any) {
-      showToast.error("Error: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Something went wrong. Please try again."));
     }
   };
 
@@ -256,7 +257,7 @@ export default function ReviewQueue() {
       body: { action: "keep", scope: { ids: [item.id] } },
     });
     if (error || !data?.job_id) {
-      showToast.error("Could not add the field: " + (error?.message || "Unknown error"));
+      showToast.error(userErrorMessage(error, "Could not add the field. Please try again."));
       return;
     }
     setBulkJobId(data.job_id);
@@ -292,7 +293,7 @@ export default function ReviewQueue() {
         .select("id")
         .single();
       if (error || !inserted) {
-        showToast.error("Failed to add moment: " + (error?.message || "Unknown error"));
+        showToast.error(userErrorMessage(error, "Failed to add moment. Please try again."));
         return;
       }
       const partRows = participants
@@ -322,7 +323,7 @@ export default function ReviewQueue() {
         showToast.success(`Added moment: ${title}`);
       }
     } catch (err: any) {
-      showToast.error("Error: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Something went wrong. Please try again."));
     }
   };
 
@@ -388,7 +389,7 @@ export default function ReviewQueue() {
             updateStatus.mutate({ id: item.id, status: "kept" });
             return;
           }
-          showToast.error("Failed to add relationship: " + error.message);
+          showToast.error(userErrorMessage(error, "Failed to add relationship. Please try again."));
           return;
         }
         insertedId = inserted?.id ?? null;
@@ -443,7 +444,7 @@ export default function ReviewQueue() {
         showToast.success(`Relationship added: ${contact_name_a} → ${canonical} → ${contact_name_b}`);
       }
     } catch (err: any) {
-      showToast.error("Error: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Something went wrong. Please try again."));
     }
   };
 
@@ -476,7 +477,7 @@ export default function ReviewQueue() {
       });
       showToast.success(`Merged ${mergeIds.length + 1} records into one`);
     } catch (err: any) {
-      showToast.error("Could not merge: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Could not merge. Please try again."));
       refreshReviewQueues();
     }
   };
@@ -499,7 +500,7 @@ export default function ReviewQueue() {
       });
       showToast.success("Relationship conflict resolved");
     } catch (err: any) {
-      showToast.error("Could not resolve conflict: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Could not resolve conflict. Please try again."));
       refreshReviewQueues();
     }
   };
@@ -534,7 +535,7 @@ export default function ReviewQueue() {
           .select("id")
           .single();
         if (error || !data) {
-          showToast.error("Failed to add to World: " + (error?.message || "Unknown error"));
+          showToast.error(userErrorMessage(error, "Failed to add to World. Please try again."));
           return;
         }
         entityId = data.id;
@@ -547,7 +548,7 @@ export default function ReviewQueue() {
       });
       showToast.success("Added to World");
     } catch (err: any) {
-      showToast.error("Error: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Something went wrong. Please try again."));
     }
   };
 
@@ -682,7 +683,7 @@ export default function ReviewQueue() {
             .select("id")
             .single();
           if (error || !data) {
-            showToast.error("Failed to add to group: " + (error?.message || "Unknown error"));
+            showToast.error(userErrorMessage(error, "Failed to add to group. Please try again."));
             return;
           }
           membershipId = data.id;
@@ -693,7 +694,7 @@ export default function ReviewQueue() {
         updateStatus.mutate({ id: item.id, status: "kept", extra: { target_entity_type: "contact_group_membership", target_entity_id: membershipId, applied_at: item.applied_at || new Date().toISOString() } });
         showToast.success("Group member kept");
       } catch (err: any) {
-        showToast.error("Error: " + (err.message || "Unknown error"));
+        showToast.error(userErrorMessage(err, "Something went wrong. Please try again."));
       }
       return;
     }
@@ -721,7 +722,7 @@ export default function ReviewQueue() {
           .update({ aliases: [...currentAliases, alias] })
           .eq("id", contact_id);
         if (updateErr) {
-          showToast.error("Failed to add alias: " + updateErr.message);
+          showToast.error(userErrorMessage(updateErr, "Failed to add alias. Please try again."));
           return;
         }
       }
@@ -752,7 +753,7 @@ export default function ReviewQueue() {
       }
       const { error } = await supabase.from("contacts").insert({ name });
       if (error) {
-        showToast.error("Failed to add contact: " + error.message);
+        showToast.error(userErrorMessage(error, "Failed to add contact. Please try again."));
         return;
       }
       queryClient.invalidateQueries({ queryKey: ["contacts"] });
@@ -764,7 +765,7 @@ export default function ReviewQueue() {
     // Here the status write is the whole action, so its result decides the toast.
     updateStatus.mutate({ id: item.id, status: "kept" }, {
       onSuccess: () => showToast.success("Change kept"),
-      onError: (error) => showToast.error("Could not keep change: " + (error.message || "Unknown error")),
+      onError: (error) => showToast.error(userErrorMessage(error, "Could not keep change. Please try again.")),
     });
   };
 
@@ -796,7 +797,7 @@ export default function ReviewQueue() {
     if (!alreadyApplied) return handleAccept(item);
     updateStatus.mutate({ id: item.id, status: "kept" }, {
       onSuccess: () => showToast.success("Change kept"),
-      onError: (error) => showToast.error("Could not keep change: " + (error.message || "Unknown error")),
+      onError: (error) => showToast.error(userErrorMessage(error, "Could not keep change. Please try again.")),
     });
   });
 
@@ -806,7 +807,7 @@ export default function ReviewQueue() {
       updateStatus.mutate({ id: item.id, status: "removed" });
       showToast.info("Change removed");
     } catch (err: any) {
-      showToast.error("Could not remove change: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Could not remove change. Please try again."));
     }
   });
 
@@ -817,7 +818,7 @@ export default function ReviewQueue() {
       updateStatus.mutate({ id: item.id, status: "blocked", extra: { blocked_at: new Date().toISOString() } });
       showToast.info("Blocked from future automatic additions");
     } catch (err: any) {
-      showToast.error("Could not block change: " + (err.message || "Unknown error"));
+      showToast.error(userErrorMessage(err, "Could not block change. Please try again."));
     }
   });
 
@@ -897,7 +898,7 @@ export default function ReviewQueue() {
       body: { action, scope: "all" },
     });
     if (error || !data?.job_id) {
-      showToast.error("Could not start bulk action: " + (error?.message || "Unknown error"));
+      showToast.error(userErrorMessage(error, "Could not start bulk action. Please try again."));
       return;
     }
     setBulkJobId(data.job_id);

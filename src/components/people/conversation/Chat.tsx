@@ -10,6 +10,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { ChatInput, type ChatAttachment } from "./ChatInput";
 import { ChatMessages, type ChatMessage } from "./ChatMessages";
 import { BRAND } from "@/lib/brand";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface ChatProps {
   personId: string;
@@ -87,7 +88,7 @@ export function Chat({ personId, personName, conversationContext }: ChatProps) {
         queryClient.invalidateQueries({ queryKey: ["note-folders"] });
       }
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Chat failed", description: error?.message || "Please try again." });
+      toast({ variant: "destructive", title: "Chat failed", description: userErrorMessage(error, "Please try again.") });
     } finally {
       setLoading(false);
     }

@@ -8,6 +8,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { showToast } from "@/lib/toast";
 import { functionErrorMessage } from "@/lib/function-error";
 import { triggerCreditsRefresh } from "@/lib/credits-events";
+import { userErrorMessage } from "@/lib/function-error";
 
 type GroupBriefing = Database["public"]["Tables"]["group_briefings"]["Row"];
 
@@ -34,7 +35,7 @@ export function BriefingTab({ groupId }: { groupId: string }) {
       triggerCreditsRefresh();
       showToast.success("Briefing generated");
     },
-    onError: (error: Error) => showToast.error(error.message || "Could not generate briefing"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not generate briefing")),
   });
 
   return (

@@ -20,6 +20,7 @@ import { LifeEventsStrip } from "@/components/people/LifeEventsStrip";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { showToast } from "@/lib/toast";
+import { userErrorMessage } from "@/lib/function-error";
 
 interface ContactProfileTabProps {
   contactId: string;
@@ -78,7 +79,7 @@ export function ContactProfileTab({
       if (lexicon.error) throw lexicon.error;
       showToast.success("Enrichment started. New facts will appear shortly.");
     } catch (err: any) {
-      showToast.error(err.message ?? "Enrichment failed");
+      showToast.error(userErrorMessage(err, "Enrichment failed"));
     } finally {
       setEnriching(false);
     }

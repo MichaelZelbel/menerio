@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { showToast } from "@/lib/toast";
 import { usePeopleSync } from "@/hooks/usePeopleSync";
 import type { ProfileCategory } from "./useProfile";
+import { userErrorMessage } from "@/lib/function-error";
 
 /**
  * A person's sections (`profile_categories` rows with their privacy scope).
@@ -58,7 +59,7 @@ export function useContactProfile(contactId: string | null) {
       triggerPeopleSync();
       showToast.success("Category saved");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not save the category"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not save the category")),
   });
 
   const deleteCategory = useMutation({
@@ -71,7 +72,7 @@ export function useContactProfile(contactId: string | null) {
       triggerPeopleSync(contactId ? { people: [contactId] } : undefined);
       showToast.success("Category deleted");
     },
-    onError: (error: Error) => showToast.error(error?.message || "Could not delete the category"),
+    onError: (error: Error) => showToast.error(userErrorMessage(error, "Could not delete the category")),
   });
 
   return {
