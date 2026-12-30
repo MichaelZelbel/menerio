@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SEOHead } from "@/components/SEOHead";
+import { LoadErrorState } from "@/components/collections/LoadErrorState";
 import { EntityDetail } from "@/components/world/EntityDetail";
 import { ENTITY_TYPE_SUGGESTIONS, useCreateEntity, useEntities } from "@/hooks/useEntities";
 import { useWorldClaims, useWorldEntities, useWorldEvents } from "@/hooks/useWorld";
@@ -24,9 +25,12 @@ export default function World() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const { data: entities = [], isLoading: entitiesLoading } = useWorldEntities();
-  const { data: events = [], isLoading: eventsLoading } = useWorldEvents();
-  const { data: claims = [], isLoading: claimsLoading } = useWorldClaims();
+  const entitiesQuery = useWorldEntities();
+  const eventsQuery = useWorldEvents();
+  const claimsQuery = useWorldClaims();
+  const { data: entities = [], isLoading: entitiesLoading } = entitiesQuery;
+  const { data: events = [], isLoading: eventsLoading } = eventsQuery;
+  const { data: claims = [], isLoading: claimsLoading } = claimsQuery;
   const { data: ownEntities = [] } = useEntities();
   const createEntity = useCreateEntity();
 
@@ -204,6 +208,8 @@ export default function World() {
 
             {entitiesLoading ? (
               <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : entitiesQuery.isError && !entitiesQuery.data ? (
+              <LoadErrorState title="Your things could not be loaded." onRetry={() => void entitiesQuery.refetch()} />
             ) : visibleEntities.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing matches.</p>
             ) : (
@@ -242,6 +248,8 @@ export default function World() {
           <TabsContent value="events" className="space-y-3 pt-3">
             {eventsLoading ? (
               <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : eventsQuery.isError && !eventsQuery.data ? (
+              <LoadErrorState title="Your events could not be loaded." onRetry={() => void eventsQuery.refetch()} />
             ) : visibleEvents.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing dated yet.</p>
             ) : (
@@ -268,6 +276,8 @@ export default function World() {
           <TabsContent value="claims" className="space-y-3 pt-3">
             {claimsLoading ? (
               <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : claimsQuery.isError && !claimsQuery.data ? (
+              <LoadErrorState title="Your facts could not be loaded." onRetry={() => void claimsQuery.refetch()} />
             ) : claimGroups.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing believed yet.</p>
             ) : (

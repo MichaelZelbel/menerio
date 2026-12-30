@@ -46,6 +46,7 @@ import {
   Globe,
 } from "lucide-react";
 import { BRAND } from "@/lib/brand";
+import { LoadErrorState } from "@/components/collections/LoadErrorState";
 
 const typeConfig: Record<string, { icon: typeof UserPlus; label: string; color: string }> = {
   add_contact: { icon: UserPlus, label: "Add to People", color: "text-green-500" },
@@ -86,7 +87,7 @@ export default function ReviewQueue() {
   // badge. It used to be ignored, so the person landed in the whole queue.
   const [searchParams, setSearchParams] = useSearchParams();
   const contactFilter = searchParams.get("contact_id");
-  const { items, wikiRevisions, isLoading, updateStatus } = useReviewQueue(contactFilter);
+  const { items, wikiRevisions, isLoading, loadFailed, retryLoad, updateStatus } = useReviewQueue(contactFilter);
   const queryClient = useQueryClient();
   const [selectedWikiRevision, setSelectedWikiRevision] = useState<WikiRevisionReviewItem | null>(null);
   const [rollbackWikiRevision, setRollbackWikiRevision] = useState<WikiRevisionReviewItem | null>(null);
@@ -1018,7 +1019,9 @@ export default function ReviewQueue() {
 
 
 
-      {!hasReviewItems ? (
+      {!hasReviewItems && loadFailed ? (
+        <LoadErrorState title="Your AI changes could not be loaded." onRetry={retryLoad} />
+      ) : !hasReviewItems ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <Inbox className="h-12 w-12 text-muted-foreground/40 mb-4" />

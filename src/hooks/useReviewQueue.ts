@@ -53,7 +53,7 @@ export function useReviewQueue(contactId: string | null = null) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: items = [], isLoading } = useQuery({
+  const { data: items = [], isLoading, isError: itemsFailed, refetch: refetchItems, data: itemsData } = useQuery({
     queryKey: ["review-queue", user?.id, contactId ?? "all"],
     queryFn: async () => {
       // Only fetch the columns a card actually renders, and cap at 500 rows.
@@ -73,7 +73,7 @@ export function useReviewQueue(contactId: string | null = null) {
     staleTime: 30_000,
   });
 
-  const { data: wikiRevisions = [], isLoading: isLoadingWikiRevisions } = useQuery({
+  const { data: wikiRevisions = [], isLoading: isLoadingWikiRevisions, isError: wikiFailed, refetch: refetchWiki, data: wikiData } = useQuery({
     queryKey: ["wiki-revision-review-queue", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -111,6 +111,13 @@ export function useReviewQueue(contactId: string | null = null) {
     items,
     wikiRevisions,
     isLoading: isLoading || isLoadingWikiRevisions,
+    // A list that failed to load is not an empty list: the page must not say
+    // "All caught up" then.
+    loadFailed: (itemsFailed && !itemsData) || (wikiFailed && !wikiData),
+    retryLoad: () => {
+      void refetchItems();
+      void refetchWiki();
+    },
     pendingCount,
     updateStatus,
   };
