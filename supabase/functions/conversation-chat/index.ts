@@ -21,6 +21,7 @@ import { buildAwarenessContext } from "../_shared/awareness.ts";
 import { webSearchTool, runWebSearch } from "../_shared/web-search.ts";
 import { loadUserMcpTools, type LoadedMcpTools } from "../_shared/mcp-client.ts";
 import { runAgentLoop } from "../_shared/agent-loop.ts";
+import { type KnownAddresses, withSafeNoteText } from "../_shared/known-addresses.ts";
 import { READ_TOOL_SCHEMAS, READ_TOOL_NAMES, CLAIMS_CONTRACT, executeReadTool } from "../_shared/read-tools.ts";
 import { readUrlTool, createUrlReadSession, runReadUrl } from "../_shared/read-url-tool.ts";
 import {
@@ -219,11 +220,15 @@ Deno.serve(async (req) => {
     const urlSession = createUrlReadSession();
     const createSession = createNoteCreateSession();
 
-    const runTool = async (name: string, args: Record<string, unknown>): Promise<string> => {
+    const runTool = async (
+      name: string,
+      args: Record<string, unknown>,
+      addresses: KnownAddresses,
+    ): Promise<string> => {
       if (name === "web_search") return runWebSearch(supabase, openRouterKey, user.id, String(args.query ?? ""));
-      if (name === "read_url") return runReadUrl(urlSession, args.url);
+      if (name === "read_url") return runReadUrl(urlSession, args.url, addresses);
       if (NOTE_CREATE_TOOL_NAMES.includes(name)) {
-        return executeNoteCreateTool(supabase, user.id, createSession, name, args, {
+        return executeNoteCreateTool(supabase, user.id, createSession, name, withSafeNoteText(args, addresses), {
           onCreated: triggerProcessNote,
         });
       }

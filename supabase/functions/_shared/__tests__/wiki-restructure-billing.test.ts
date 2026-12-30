@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
+import * as knownAddresses from "../known-addresses";
 
 // Execute the real endpoint with explicit authentication/database/provider fixtures.
 // No remote database or provider is contacted.
@@ -42,6 +43,7 @@ async function fixture() {
     "https://esm.sh/@supabase/supabase-js@2": { createClient },
     "../_shared/cron-auth.ts": { isValidCronRequest: async () => false },
     "../_shared/llm-router.ts": { runChat },
+    "../_shared/known-addresses.ts": knownAddresses,
     "../_shared/llm-defaults.ts": { WIKI_RESTRUCTURE_PROMPT: "Fixture prompt" },
     "../_shared/wiki-structure.ts": {
       analyzeStructure: () => ({ chars: 20, headingCount: 0, maxParagraphWords: 5, maxSectionWords: 5 }),

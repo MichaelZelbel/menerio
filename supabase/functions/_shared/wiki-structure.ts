@@ -266,3 +266,13 @@ export function chunkMarkdown(markdown: string, maxChars = 9000): string[] {
   if (current.length > 0) chunks.push(current.join("\n\n"));
   return chunks.length > 0 ? chunks : [markdown];
 }
+
+/** Swap the body of a page's Insights section, or add the section at the end. */
+export function replaceInsightsSection(content: string, nextSection: string) {
+  const normalized = content.trimEnd();
+  const section = `## Insights\n${nextSection.trimEnd()}\n`;
+  const insightsBlock = /(^|\n)## Insights\n[\s\S]*?(?=\n##\s|$)/;
+  // A function, because "$100" in a plain replacement text is read as "$1" and "00".
+  if (insightsBlock.test(normalized)) return normalized.replace(insightsBlock, (_all, before: string) => `${before}${section}`).trimEnd() + "\n";
+  return `${normalized}\n\n${section}`.trimEnd() + "\n";
+}

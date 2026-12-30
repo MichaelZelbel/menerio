@@ -17,6 +17,7 @@ import { buildAwarenessContext } from "../_shared/awareness.ts";
 import { webSearchTool, runWebSearch } from "../_shared/web-search.ts";
 import { loadUserMcpTools, type LoadedMcpTools } from "../_shared/mcp-client.ts";
 import { runAgentLoop } from "../_shared/agent-loop.ts";
+import { type KnownAddresses, withSafeNoteText } from "../_shared/known-addresses.ts";
 import {
   READ_TOOL_SCHEMAS,
   READ_TOOL_NAMES,
@@ -219,7 +220,8 @@ async function executeTool(
   userId: string,
   noteId: string,
   editSession: NoteEditSession | null,
-  createSession: NoteCreateSession
+  createSession: NoteCreateSession,
+  addresses: KnownAddresses
 ): Promise<string> {
   // Read/lookup tools (note search, media search, person profile) are shared
   // with conversation-chat via _shared/read-tools.ts.
@@ -230,7 +232,7 @@ async function executeTool(
   // Creating a NEW note. Available in both modes: it is additive, so it is safe
   // even when the user has another note open.
   if (NOTE_CREATE_TOOL_NAMES.includes(name)) {
-    return executeNoteCreateTool(db, userId, createSession, name, args, {
+    return executeNoteCreateTool(db, userId, createSession, name, withSafeNoteText(args, addresses), {
       onCreated: triggerProcessNote,
     });
   }
@@ -240,7 +242,7 @@ async function executeTool(
     if (!editSession) {
       return JSON.stringify({ error: "No note is open — cannot edit." });
     }
-    return executeNoteEditTool(db, userId, editSession, name, args);
+    return executeNoteEditTool(db, userId, editSession, name, withSafeNoteText(args, addresses));
   }
 
   switch (name) {
@@ -599,7 +601,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     let untrustedInContext = false;
     const runTool = async (
       name: string,
-      args: Record<string, unknown>
+      args: Record<string, unknown>,
+      addresses: KnownAddresses
     ): Promise<string> => {
       if (name === "web_search") {
         untrustedInContext = true;
@@ -607,7 +610,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
       if (name === "read_url") {
         untrustedInContext = true;
-        return runReadUrl(urlSession, args.url);
+        return runReadUrl(urlSession, args.url, addresses);
       }
       if (mcp && mcp.hasTool(name)) {
         untrustedInContext = true;
@@ -619,7 +622,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           message: "Existing note text cannot be changed in a turn that read web or external content. Nothing was changed. Tell the user the exact change you would make and ask them to confirm it in a new message.",
         });
       }
-      return executeTool(name, args, user.id, note_id, editSession, createSession);
+      return executeTool(name, args, user.id, note_id, editSession, createSession, addresses);
     };
 
     try {

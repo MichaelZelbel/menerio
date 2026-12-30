@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fakeDb, loadEndpoint } from "./edge-harness";
+import * as knownAddresses from "../known-addresses";
 
 const OWNER_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OWNER_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -17,6 +18,7 @@ describe("wiki-restructure cron sweep", () => {
       "https://esm.sh/@supabase/supabase-js@2": { createClient: () => db.client },
       "../_shared/cron-auth.ts": { isValidCronRequest: async () => true },
       "../_shared/llm-router.ts": { runChat },
+      "../_shared/known-addresses.ts": knownAddresses,
       "../_shared/llm-defaults.ts": { WIKI_RESTRUCTURE_PROMPT: "fixture" },
       "../_shared/wiki-structure.ts": {
         analyzeStructure: () => ({ chars: 1, headingCount: 0, maxParagraphWords: 1, maxSectionWords: 1 }),

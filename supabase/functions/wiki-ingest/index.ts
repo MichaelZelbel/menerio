@@ -2,11 +2,12 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { parseModelJson, runChat } from "../_shared/llm-router.ts";
 import { WIKI_INGEST_PROMPT } from "../_shared/llm-defaults.ts";
-import { softStructure } from "../_shared/wiki-structure.ts";
+import { replaceInsightsSection, softStructure } from "../_shared/wiki-structure.ts";
 import { createNoteAIJobs, classifyNoteAIError, NoteAIJobError } from "../_shared/note-ai-jobs.ts";
 import { runWikiStage, dispatchWikiRequest, wikiIngestErrorStatus } from "../_shared/wiki-ingest-jobs.ts";
 import { shouldExtractFacts } from "../_shared/mc-source.ts";
 import { sanitizePromptText, taggedPrompt } from "../_shared/prompt-safety.ts";
+import { createKnownAddresses, withoutStrangeMedia } from "../_shared/known-addresses.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -287,7 +288,9 @@ function validateAction(
 
   // Strip UUIDs and disallowed sections (Sources / Source links / References / note_id).
   const { cleaned: sanitized, strippedUuids, removedSections } = sanitizeGeneratedContent(normalizedLinks);
-  let cleaned = sanitized;
+  // The page is drawn as it is written: a picture from an address the note never
+  // named would send whatever stands in that address to its server.
+  let cleaned = withoutStrangeMedia(sanitized, createKnownAddresses([noteText, existingContent ?? ""]));
 
   if (!cleaned.trim() || cleaned.trim().length < 80) {
     return { ok: false, reason: "empty_after_sanitize" };
@@ -396,14 +399,6 @@ async function callSynthesis(
   // the flag would be gone by then and the cut-off JSON replayed on every retry.
   if (result.truncated) throw new NoteAIJobError("permanent", `Reply cut off at the token cap: ${callSite}`);
   return { raw: result.content || "" };
-}
-
-function replaceInsightsSection(content: string, nextSection: string) {
-  const normalized = content.trimEnd();
-  const section = `## Insights\n${nextSection.trimEnd()}\n`;
-  const insightsBlock = /(^|\n)## Insights\n[\s\S]*?(?=\n##\s|$)/;
-  if (insightsBlock.test(normalized)) return normalized.replace(insightsBlock, `$1${section}`).trimEnd() + "\n";
-  return `${normalized}\n\n${section}`.trimEnd() + "\n";
 }
 
 function extractPeopleFromMetadata(metadata: unknown): string[] {
@@ -526,7 +521,9 @@ async function synthesizeGroupInsights(db: any, userId: string, note: any, noteI
     // not parse failed the job three times over and the paid main synthesis
     // was never applied. An unparseable reply now means "no insights".
     const parsed = parseModelJson<Record<string, unknown>>(raw) ?? {};
-    const insights = typeof parsed.insights === "string" && parsed.insights.trim() ? parsed.insights : "_No synthesized insights yet._";
+    const insights = typeof parsed.insights === "string" && parsed.insights.trim()
+      ? withoutStrangeMedia(parsed.insights, createKnownAddresses([context]))
+      : "_No synthesized insights yet._";
     const nextContent = replaceInsightsSection(page.content || "", insights);
 
     actions.push({ op: "update", slug: page.slug, patch: nextContent,

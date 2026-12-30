@@ -19,6 +19,7 @@ import { getUserProfile, formatUserProfileDigest } from "../_shared/user-profile
 import { buildAwarenessContext } from "../_shared/awareness.ts";
 import { webSearchTool, runWebSearch } from "../_shared/web-search.ts";
 import { runAgentLoop } from "../_shared/agent-loop.ts";
+import { type KnownAddresses, unknownAddressResult } from "../_shared/known-addresses.ts";
 import {
   READ_TOOL_SCHEMAS,
   READ_TOOL_NAMES,
@@ -509,7 +510,11 @@ Guidelines:
       message: `${what} is not possible in a turn that read web content. Nothing was changed. Tell the user the exact change you would make and ask them to confirm it in a new message.`,
     });
 
-    const runTool = async (name: string, args: Record<string, unknown>): Promise<string> => {
+    const runTool = async (
+      name: string,
+      args: Record<string, unknown>,
+      addresses: KnownAddresses,
+    ): Promise<string> => {
       if (name === "web_search") {
         untrustedInContext = true;
         return runWebSearch(db, OPENROUTER_API_KEY, user.id, String(args.query ?? ""));
@@ -526,7 +531,10 @@ Guidelines:
           return blockedAfterUntrusted("Changing an item other than the one the user has open");
         }
       }
-      if (name === "extract_item_from_url") untrustedInContext = true;
+      if (name === "extract_item_from_url") {
+        if (args.url && !addresses.has(args.url)) return unknownAddressResult(String(args.url));
+        untrustedInContext = true;
+      }
       if (COLLECTION_TOOL_NAMES.includes(name)) {
         return executeCollectionTool(name, args, user.id, collection, currentItem?.id ?? null);
       }

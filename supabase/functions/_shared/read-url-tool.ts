@@ -14,11 +14,14 @@
  *    classic prompt-injection pairing: private data, attacker-controlled text,
  *    and an action. The write side is create-only for exactly this reason, so
  *    the worst an injected instruction achieves is a junk note.
+ *  - Only an address the model was GIVEN can be opened (known-addresses.ts). An
+ *    address it put together itself could carry note text to a stranger's server.
  *  - A per-turn fetch cap, so a page full of links cannot turn into a crawler.
  *
  * No Deno APIs, so the Node test runner can import this directly.
  */
 import { safeFetchText } from "./ssrf-guard.ts";
+import { type KnownAddresses, unknownAddressResult } from "./known-addresses.ts";
 import { extractHtmlTitle, extractMetaDescription, htmlToPlainText } from "./html-text.ts";
 
 /** Max fetches one chat turn may perform. */
@@ -49,7 +52,7 @@ export const readUrlTool = {
   function: {
     name: "read_url",
     description:
-      "Fetch one public web page and return its readable text. Use this when the user gives you a link and wants it read, summarized, or saved as a note. For a general question with no specific link, use web_search instead. Cannot read pages that need a login, and cannot read YouTube captions.",
+      "Fetch one public web page and return its readable text. Use this when the user gives you a link and wants it read, summarized, or saved as a note. For a general question with no specific link, use web_search instead. Only opens an address the user wrote or one that stands in the open note or in a result from this turn, copied exactly. Cannot read pages that need a login, and cannot read YouTube captions.",
     parameters: {
       type: "object",
       properties: {
@@ -118,6 +121,7 @@ export function wrapUntrusted(text: string): string {
 export async function runReadUrl(
   session: UrlReadSession,
   rawUrl: unknown,
+  addresses: Pick<KnownAddresses, "has">,
 ): Promise<string> {
   const url = String(rawUrl ?? "").trim();
   if (!url) return JSON.stringify({ error: "url required" });
@@ -130,6 +134,8 @@ export async function runReadUrl(
     session.seen.set(url, res);
     return res;
   }
+
+  if (!addresses.has(url)) return unknownAddressResult(url);
 
   if (session.fetches >= MAX_FETCHES_PER_TURN) {
     return JSON.stringify({

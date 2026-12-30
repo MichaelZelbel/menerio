@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { chatMarkdownComponents, chatMarkdownPlugins } from "@/lib/chat-markdown";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
@@ -50,7 +51,7 @@ export function BriefingTab({ groupId }: { groupId: string }) {
       </CardHeader>
       <CardContent>
         {isLoading ? <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div> : latest ? (
-          <div className="prose prose-sm max-w-none dark:prose-invert"><ReactMarkdown>{latest.briefing_markdown}</ReactMarkdown></div>
+          <div className="prose prose-sm max-w-none dark:prose-invert"><ReactMarkdown remarkPlugins={chatMarkdownPlugins} components={chatMarkdownComponents}>{latest.briefing_markdown}</ReactMarkdown></div>
         ) : <p className="text-sm text-muted-foreground">No briefing generated yet.</p>}
       </CardContent>
     </Card>

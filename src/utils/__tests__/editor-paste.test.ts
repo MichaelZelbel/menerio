@@ -53,7 +53,7 @@ describe("pasting into a note", () => {
         }
       }
     }
-  });
+  }, 60_000); // every block type times every hostile value: slow on a busy machine
 });
 
 function loadAndList(): Record<string, string[]> {

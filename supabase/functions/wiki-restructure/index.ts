@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isValidCronRequest } from "../_shared/cron-auth.ts";
 import { runChat } from "../_shared/llm-router.ts";
+import { createKnownAddresses, withoutStrangeMedia } from "../_shared/known-addresses.ts";
 import { WIKI_RESTRUCTURE_PROMPT } from "../_shared/llm-defaults.ts";
 import {
   analyzeStructure,
@@ -213,7 +214,7 @@ async function restructurePage(db: any, billingDb: any, page: PageRow, dryRun: b
           if (!out.trim()) throw new Error("empty_llm_output");
           rewritten.push(out.trim());
         }
-        return softStructure(rewritten.join("\n\n"));
+        return softStructure(withoutStrangeMedia(rewritten.join("\n\n"), createKnownAddresses([next])));
       };
 
       try {

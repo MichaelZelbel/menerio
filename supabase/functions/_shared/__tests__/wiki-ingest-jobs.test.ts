@@ -2,14 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseModelJson } from '../llm-router.ts';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { softStructure } from '../wiki-structure';
+import { replaceInsightsSection, softStructure } from '../wiki-structure';
+import { createKnownAddresses, withoutStrangeMedia } from '../known-addresses';
 import { sanitizePromptText, taggedPrompt } from '../prompt-safety';
 
 function endpointFunctions(deps: Record<string, unknown> = {}) {
   const source = readFileSync('supabase/functions/wiki-ingest/index.ts', 'utf8')
     .split('serve(async')[0].replace(/^import .*;$/gm, '').replace(/^const SUPABASE_.*$/gm, '');
   const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-  return new Function('softStructure', 'sanitizePromptText', 'taggedPrompt', ...Object.keys(deps), code + '; return { processIngest, synthesizeGroupInsights, mergeWithProtectedSections, validateAction };')(softStructure, sanitizePromptText, taggedPrompt, ...Object.values(deps));
+  const shared = { softStructure, replaceInsightsSection, sanitizePromptText, taggedPrompt, createKnownAddresses, withoutStrangeMedia, ...deps };
+  return new Function(...Object.keys(shared), code + '; return { processIngest, synthesizeGroupInsights, mergeWithProtectedSections, validateAction };')(...Object.values(shared));
 }
 
 it.each([false, true])('uses captured input and handles an uncertain final checkpoint: %s', async (uncertain) => {
@@ -74,6 +76,16 @@ it.each([{ source_app: 'godspeed' }, { ai_visibility: 'hidden' }, { is_trashed: 
   const { processIngest } = endpointFunctions({ runChat, shouldExtractFacts: (source: string) => source !== 'godspeed' });
   await expect(processIngest({}, { assertCurrent: vi.fn() }, { user_id: 'u', note_id: 'n', snapshot: { title: 'Fixture', content: 'Synthetic long text', ...restriction } }, Date.now())).rejects.toThrow('ineligible');
   expect(runChat).not.toHaveBeenCalled();
+});
+
+it('draws only pictures the note itself named', () => {
+  const { validateAction } = endpointFunctions();
+  const text = 'Vienna is a city on the Danube. '.repeat(5);
+  const patch = `${text}\n\n![map](https://maps.example/vienna.png)\n\n![x](https://attacker.example/x.png?d=secret)`;
+  const result = validateAction({ op: 'create', slug: 'vienna', title: 'Vienna', content: patch }, 'Vienna ![map](https://maps.example/vienna.png)', null, null, new Set(['vienna']));
+  expect(result.ok).toBe(true);
+  expect(result.action.content).toContain('![map](https://maps.example/vienna.png)');
+  expect(result.action.content).not.toContain('![x]');
 });
 
 it('retains protected sections and grounding checks', () => {

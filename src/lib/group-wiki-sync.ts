@@ -19,7 +19,8 @@ function replaceMembersSection(content: string, nextSection: string) {
   const membersBlock = /(^|\n)## Members\n[\s\S]*?(?=\n##\s|$)/;
 
   if (membersBlock.test(normalized)) {
-    return normalized.replace(membersBlock, `$1${section}`).trimEnd() + "\n";
+    // A function, because "$100" in a plain replacement text is read as "$1" and "00".
+    return normalized.replace(membersBlock, (_all, before: string) => `${before}${section}`).trimEnd() + "\n";
   }
 
   return `${normalized}\n\n${section}`.trimEnd() + "\n";

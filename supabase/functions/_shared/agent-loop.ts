@@ -14,6 +14,7 @@
  * insufficient-credits response). All other tool/LLM errors are handled here.
  */
 import { openRouterWithCredits } from "./llm-credits.ts";
+import { createKnownAddresses, type KnownAddresses } from "./known-addresses.ts";
 
 export interface AgentMessage {
   role: string;
@@ -32,7 +33,12 @@ export interface RunAgentLoopParams {
   /** User/assistant history (no system message — this loop adds it). */
   chatMessages: AgentMessage[];
   tools: any[];
-  executeTool: (name: string, args: Record<string, unknown>) => Promise<string>;
+  /**
+   * `addresses` holds the web addresses the model was given in this turn. A tool
+   * that opens one, or saves text that is drawn later, must ask it
+   * (known-addresses.ts says why).
+   */
+  executeTool: (name: string, args: Record<string, unknown>, addresses: KnownAddresses) => Promise<string>;
   maxIterations?: number;
   /**
    * Completion cap per model call (the call site's `max_tokens`). Without one,
@@ -54,6 +60,9 @@ const SYNTH_INSTRUCTION =
 
 const DEFAULT_MAX_TOKENS = 8000;
 
+/** Tools whose argument IS the address to open: asking for one does not taint it. */
+const OPENS_ADDRESS = new Set(["read_url", "extract_item_from_url"]);
+
 const INTERRUPTED_REPLY =
   "I had to stop before finishing this answer. Anything listed as done above was really done; nothing else was changed.";
 
@@ -69,6 +78,14 @@ export async function runAgentLoop(
     ...p.chatMessages,
   ];
   const toolResults: { tool: string; args: unknown; result: unknown }[] = [];
+  // The assistant's own earlier replies are left out on purpose: an address the
+  // model composed there must not become one the user gave.
+  const addresses = createKnownAddresses([
+    p.systemPrompt,
+    ...p.chatMessages
+      .filter((m) => m.role === "user")
+      .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""))),
+  ]);
   let lastCredits: unknown = null;
   let iterations = 0;
   const maxTokens = p.maxTokens && p.maxTokens > 0 ? p.maxTokens : DEFAULT_MAX_TOKENS;
@@ -117,9 +134,10 @@ export async function runAgentLoop(
       } catch {
         fnArgs = {};
       }
+      if (!OPENS_ADDRESS.has(fnName)) addresses.distrust(JSON.stringify(fnArgs));
       let toolOutput: string;
       try {
-        toolOutput = await p.executeTool(fnName, fnArgs);
+        toolOutput = await p.executeTool(fnName, fnArgs, addresses);
       } catch (err: any) {
         if (err?.message === "INSUFFICIENT_CREDITS" && toolResults.length === 0) throw err;
         // A tool that throws (bad arguments, a failed read) is reported back to
@@ -132,6 +150,8 @@ export async function runAgentLoop(
       } catch {
         parsed = toolOutput;
       }
+      // A refusal repeats the address it refused, so it teaches nothing.
+      if (!(parsed as { error?: unknown } | null)?.error) addresses.learn(toolOutput);
       toolResults.push({ tool: fnName, args: fnArgs, result: parsed });
       llmMessages.push({ role: "tool", tool_call_id: tc.id, content: toolOutput });
     }
