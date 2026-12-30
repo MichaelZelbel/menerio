@@ -46,6 +46,7 @@ import {
   Globe,
 } from "lucide-react";
 import { BRAND } from "@/lib/brand";
+import { SEOHead } from "@/components/SEOHead";
 import { LoadErrorState } from "@/components/collections/LoadErrorState";
 
 const typeConfig: Record<string, { icon: typeof UserPlus; label: string; color: string }> = {
@@ -957,6 +958,7 @@ export default function ReviewQueue() {
   if (isLoading) {
     return (
       <div className="p-6 space-y-4">
+        <SEOHead title="Review AI Changes — Menerio" noIndex />
         <h1 className="text-2xl font-bold font-display">Review AI Changes</h1>
         {[1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-32 w-full" />
@@ -969,6 +971,7 @@ export default function ReviewQueue() {
 
   return (
     <div className="p-6 space-y-6 max-w-3xl">
+      <SEOHead title="Review AI Changes — Menerio" noIndex />
       <div>
         <h1 className="text-2xl font-bold font-display">Review AI Changes</h1>
         <p className="text-muted-foreground text-sm mt-1">

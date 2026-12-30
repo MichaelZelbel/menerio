@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { SEOHead } from "@/components/SEOHead";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { dbErrorMessage } from "@/lib/function-error";
@@ -141,6 +142,7 @@ export default function ActivityPage() {
 
   return (
     <div className="space-y-6">
+      <SEOHead title="Activity Log — Menerio" noIndex />
       <div>
         <h1 className="text-2xl font-display font-bold flex items-center gap-2">
           <Activity className="h-6 w-6" /> Activity Log

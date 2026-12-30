@@ -1,8 +1,10 @@
+import { SEOHead } from "@/components/SEOHead";
 import { OrphanNotesDetector } from "@/components/graph/OrphanNotesDetector";
 
 export default function OrphanNotes() {
   return (
     <div className="container max-w-4xl py-6 space-y-4">
+      <SEOHead title="Orphan Notes — Menerio" noIndex />
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Orphan Notes</h1>
         <p className="text-sm text-muted-foreground mt-1">
