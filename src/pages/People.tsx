@@ -83,6 +83,8 @@ export default function People() {
   // ── Queries ──
   const peopleQuery = usePeople(searchQuery);
   const { data: people, total } = peopleQuery;
+  // A failed load is not "0 of 0 people" and not "No people yet".
+  const loadFailed = peopleQuery.isError && people.length === 0;
   const { data: pinnedPeople } = usePinnedPeople();
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = peopleQuery;
   const loadMorePeople = useCallback(() => {
@@ -225,7 +227,7 @@ export default function People() {
             <div className="flex items-center gap-1.5">
               <Users className="h-4 w-4" /> People
             </div>
-            <span className="text-[10px] font-normal text-muted-foreground">{people.length} of {total}{searchQuery.trim() ? " matches" : " people"}</span>
+            {!loadFailed && <span className="text-[10px] font-normal text-muted-foreground">{people.length} of {total}{searchQuery.trim() ? " matches" : " people"}</span>}
           </div>
           <Button
             variant="ghost"
@@ -276,7 +278,7 @@ export default function People() {
           totalPeople={total}
           hasMore={!!hasNextPage}
           loadingMore={isFetchingNextPage}
-          loading={peopleQuery.isPending}
+          loading={peopleQuery.isPending || loadFailed}
           onLoadMore={loadMorePeople}
           onSelectPerson={openPerson}
           onToggleFavorite={(id, isFavorite) => toggleFavorite.mutate({ id, isFavorite })}
