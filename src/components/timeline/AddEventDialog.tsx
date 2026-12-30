@@ -190,8 +190,11 @@ export default function AddEventDialog({ people, onCreated, editEvent, open: con
     }
   };
 
+  // Both are yyyy-mm-dd, so comparing the text compares the days.
+  const endBeforeStart = !!dateStart && !!dateEnd && dateEnd < dateStart;
+
   const handleSave = async () => {
-    if (!user || !title.trim() || !dateStart) return;
+    if (!user || !title.trim() || !dateStart || endBeforeStart || saving) return;
     setSaving(true);
     try {
       const momentPayload = {
@@ -305,7 +308,7 @@ export default function AddEventDialog({ people, onCreated, editEvent, open: con
         <div className="space-y-2"><Label>Title *</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Short title for this moment" /></div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2"><Label>Start Date *</Label><Input type="date" value={dateStart} onChange={(e) => setDateStart(e.target.value)} /></div>
-          <div className="space-y-2"><Label>End Date</Label><Input type="date" value={dateEnd} onChange={(e) => setDateEnd(e.target.value)} /></div>
+          <div className="space-y-2"><Label>End Date</Label><Input type="date" value={dateEnd} min={dateStart || undefined} aria-invalid={endBeforeStart} onChange={(e) => setDateEnd(e.target.value)} />{endBeforeStart && <p role="alert" className="text-xs text-destructive">The end can not be before the start.</p>}</div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
@@ -324,7 +327,7 @@ export default function AddEventDialog({ people, onCreated, editEvent, open: con
         {people.length > 0 && <div className="space-y-2"><Label className="text-xs">People</Label><PeopleMultiSelect people={people} value={matchedPeople} onChange={setMatchedPeople} /></div>}
         {suggestedNewPeople.length > 0 && <div className="space-y-2"><Label className="text-xs text-muted-foreground">Add new people (not yet in your list)</Label><div className="space-y-1.5">{suggestedNewPeople.map((name) => <label key={name} className="flex items-center gap-2 cursor-pointer"><Checkbox checked={selectedNewPeople.includes(name)} onCheckedChange={(checked) => setSelectedNewPeople((prev) => checked ? [...prev, name] : prev.filter((n) => n !== name))} /><span className="text-sm">{name}</span></label>)}</div></div>}
       </div>
-      <DialogFooter><Button onClick={handleSave} disabled={saving || !title.trim() || !dateStart}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{isEditMode ? "Save Changes" : "Create Moment"}</Button></DialogFooter>
+      <DialogFooter><Button onClick={handleSave} disabled={saving || !title.trim() || !dateStart || endBeforeStart}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{isEditMode ? "Save Changes" : "Create Moment"}</Button></DialogFooter>
     </DialogContent>
   );
 
