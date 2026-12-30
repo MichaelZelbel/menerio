@@ -15,10 +15,11 @@ interface NotesStatsRowProps {
   aiProcessedCount: number;
   credits: { remainingCredits: number; creditsGranted: number } | null | undefined;
   creditsLoading: boolean;
+  creditsFailed?: boolean;
   role: AppRole | null;
 }
 
-export function NotesStatsRow({ notesCount, aiProcessedCount, credits, creditsLoading, role }: NotesStatsRowProps) {
+export function NotesStatsRow({ notesCount, aiProcessedCount, credits, creditsLoading, creditsFailed, role }: NotesStatsRowProps) {
   const roleConfig = ROLE_CONFIG[role || "free"];
 
   return (
@@ -46,7 +47,7 @@ export function NotesStatsRow({ notesCount, aiProcessedCount, credits, creditsLo
             {creditsLoading ? "…" : credits ? credits.remainingCredits : "—"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            {credits ? `of ${credits.creditsGranted} this period` : "No allowance yet"}
+            {credits ? `of ${credits.creditsGranted} this period` : creditsFailed ? "Could not be loaded" : "No allowance yet"}
           </p>
         </CardContent>
       </Card>

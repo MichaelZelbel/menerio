@@ -100,7 +100,7 @@ const PeopleFirstLayout = ({ notes, hasNotes, hasProfile, hasAiNote, firstCaptur
 const Dashboard = () => {
   const { profile, role, user } = useAuth();
   const firstCaptures = useShowFirstCaptures();
-  const { credits, isLoading: creditsLoading } = useAICredits();
+  const { credits, isLoading: creditsLoading, error: creditsError } = useAICredits();
   const { data: notes = [], isLoading: notesLoading, isError: notesFailed, refetch: refetchNotes } = useNotes("all");
   // Until the notes are known, "no notes" is not a fact: the empty state
   // ("capture your first note") used to show while they loaded, and for good
@@ -135,6 +135,7 @@ const Dashboard = () => {
           aiProcessedCount={aiProcessedCount}
           credits={credits}
           creditsLoading={creditsLoading}
+          creditsFailed={!!creditsError}
           role={role}
         />
       )}
