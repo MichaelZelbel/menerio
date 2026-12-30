@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { dbErrorMessage } from "@/lib/function-error";
+import { dbErrorMessage, functionErrorMessage } from "@/lib/function-error";
 
 // Only what the index shows: every page's full content and each revision's
 // before and after text used to be downloaded here and never displayed.
@@ -153,8 +153,8 @@ export default function WikiHome() {
                   ? "All Lexicon pages are already well structured."
                   : `Reformatting ${total} page${total === 1 ? "" : "s"} in the background. Refresh in a few minutes.`,
               );
-            } catch {
-              toast.error("Could not start the readability pass.");
+            } catch (err) {
+              toast.error(await functionErrorMessage(err, "Could not start the readability pass."));
             } finally {
               setRestructuring(false);
             }
