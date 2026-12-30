@@ -337,6 +337,7 @@ export function PersonDetail({ person, people, onClose }: PersonDetailProps) {
             <TabsContent value="profile" className="mt-0 space-y-4">
               <ContactProfileTab
                 contactId={person.id}
+                isSensitive={!!(person as any).is_sensitive}
                 contactName={person.name}
                 notes={notes}
                 isEditingNotes={isEditing}

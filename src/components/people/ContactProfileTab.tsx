@@ -24,6 +24,8 @@ import { userErrorMessage } from "@/lib/function-error";
 
 interface ContactProfileTabProps {
   contactId: string;
+  /** The person is marked sensitive. */
+  isSensitive?: boolean;
   contactName: string;
   notes?: string;
   isEditingNotes?: boolean;
@@ -36,6 +38,7 @@ const RELATIONSHIP_SLUGS = ["relationships"];
 
 export function ContactProfileTab({
   contactId,
+  isSensitive = false,
   contactName,
   notes,
   isEditingNotes = false,
@@ -69,6 +72,19 @@ export function ContactProfileTab({
   const runEnrich = async () => {
     setEnriching(true);
     try {
+      // The functions read nothing about a sensitive person (while the switch in
+      // Settings is on) and still answer "started". Say it before pretending.
+      if (isSensitive) {
+        const { data: pref } = await supabase
+          .from("mcp_preferences")
+          .select("hide_sensitive_from_ai")
+          .eq("user_id", user!.id)
+          .maybeSingle();
+        if ((pref as { hide_sensitive_from_ai?: boolean | null } | null)?.hide_sensitive_from_ai !== false) {
+          showToast.info("This person is marked sensitive, so AI reads nothing about them. Take the mark off to enrich.");
+          return;
+        }
+      }
       const [notes, moments, lexicon] = await Promise.all([
         supabase.functions.invoke("backfill-profile-extraction", { body: { limit: 200, contact_id: contactId } }),
         supabase.functions.invoke("backfill-moment-profile-extraction", { body: { limit: 200, contact_id: contactId } }),
