@@ -115,7 +115,17 @@ export const FileUploadHandler = Extension.create({
             const files: File[] = Array.from(fileList) as File[];
 
             const supported = files.some((f) => detectMediaType(f) !== "unknown");
-            if (!supported) return false;
+            if (!supported) {
+              // A file dropped on the page that nothing handles is opened by the
+              // browser in this tab, away from the note being written. Keep the
+              // person here and say why it was not added.
+              event.preventDefault();
+              files.forEach((f) => {
+                const problem = validateFile(f);
+                if (problem) onUploadError(problem);
+              });
+              return true;
+            }
 
             event.preventDefault();
             handleFiles(files);
@@ -128,7 +138,16 @@ export const FileUploadHandler = Extension.create({
             const files: File[] = Array.from(fileList) as File[];
 
             const supported = files.some((f) => detectMediaType(f) !== "unknown");
-            if (!supported) return false;
+            if (!supported) {
+              // Text that came with the file (copying from a document) still pastes.
+              if (cd?.getData("text/plain") || cd?.getData("text/html")) return false;
+              event.preventDefault();
+              files.forEach((f) => {
+                const problem = validateFile(f);
+                if (problem) onUploadError(problem);
+              });
+              return true;
+            }
 
             event.preventDefault();
             handleFiles(files);
