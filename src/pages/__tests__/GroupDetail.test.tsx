@@ -124,4 +124,10 @@ describe("GroupDetail", () => {
     fireEvent.click(screen.getByRole("tab", { name: "List" }));
     expect(screen.getByRole("button", { name: "Ada" })).toBeInTheDocument();
   });
+
+  it("lets the header wrap, so the name stays readable on a phone", () => {
+    renderPage();
+    // Beside four buttons the name was cut to "Bi..." at 390 px wide.
+    expect(screen.getByTestId("group-header").className).toMatch(/flex-wrap/);
+  });
 });
