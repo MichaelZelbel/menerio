@@ -154,7 +154,7 @@ export default function WeeklyReview() {
     <div className="max-w-3xl">
       <SEOHead title="Weekly Review — Menerio" noIndex />
 
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-display font-bold">Weekly Review</h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -167,7 +167,7 @@ export default function WeeklyReview() {
             onValueChange={setReviewDays}
             disabled={generateReview.isPending}
           >
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger className="w-[140px] sm:w-[180px]">
               <SelectValue placeholder="Generate review" />
             </SelectTrigger>
             <SelectContent>

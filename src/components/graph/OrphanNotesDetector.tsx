@@ -166,7 +166,7 @@ export function OrphanNotesDetector({ compact }: OrphanNotesDetectorProps) {
                   <div className="flex-1 min-w-0">
                     <button
                       onClick={() => navigate(`/dashboard/notes/${note.id}`)}
-                      className="text-sm font-medium text-foreground hover:text-primary truncate block"
+                      className="text-sm font-medium text-foreground hover:text-primary truncate block max-w-full text-left"
                     >
                       {note.title || "Untitled"}
                     </button>
@@ -179,7 +179,7 @@ export function OrphanNotesDetector({ compact }: OrphanNotesDetectorProps) {
                       </Badge>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex shrink-0 flex-col items-stretch gap-1 sm:flex-row sm:items-center">
                     <Button
                       variant="outline"
                       size="sm"

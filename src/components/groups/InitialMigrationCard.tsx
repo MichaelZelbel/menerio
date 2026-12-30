@@ -90,9 +90,9 @@ export function InitialMigrationCard() {
           <CardContent className="flex items-center justify-between gap-3 p-4">
             <div className="flex min-w-0 items-center gap-3">
               <Tags className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <p className="truncate text-sm">{candidate.count} people are tagged with '{candidate.tag}'. Convert to a group?</p>
+              <p className="text-sm sm:truncate">{candidate.count} people are tagged with '{candidate.tag}'. Convert to a group?</p>
             </div>
-            <Button size="sm" variant="outline" onClick={() => setSelectedCandidate(candidate)}>Convert</Button>
+            <Button size="sm" variant="outline" className="shrink-0" onClick={() => setSelectedCandidate(candidate)}>Convert</Button>
           </CardContent>
         </Card>
       ))}

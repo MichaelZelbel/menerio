@@ -123,7 +123,8 @@ export default function KnowledgeGraph() {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<any>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [showFilters, setShowFilters] = useState(true);
+  // The filter panel takes 240 px: on a phone it would leave no room for the graph.
+  const [showFilters, setShowFilters] = useState(() => typeof window === "undefined" || window.innerWidth >= 768);
   const [selectedNode, setSelectedNode] = useState<ForceNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
@@ -569,15 +570,15 @@ export default function KnowledgeGraph() {
       <SEOHead title="Note Graph — Menerio" noIndex />
 
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border bg-background shrink-0">
         <div>
           <h1 className="text-lg font-display font-bold">Note Graph</h1>
           <p className="text-xs text-muted-foreground">
             {processedGraph.nodes.length} nodes · {processedGraph.links.length} edges
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="relative w-56">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-56">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input aria-label="Search nodes"
               value={filters.searchTerm}
@@ -613,10 +614,10 @@ export default function KnowledgeGraph() {
       </div>
 
       {/* Main content */}
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 flex-col sm:flex-row">
         {/* Sidebar with tabs */}
         {showFilters && (
-          <div className="w-60 shrink-0 border-r border-border bg-muted/10 overflow-y-auto flex flex-col">
+          <div className="w-full max-h-[45vh] sm:max-h-none sm:w-60 sm:shrink-0 border-b sm:border-b-0 sm:border-r border-border bg-muted/10 overflow-y-auto flex flex-col">
             <Tabs value={sidebarTab} onValueChange={(v) => setSidebarTab(v as any)} className="flex flex-col flex-1">
               <TabsList className="w-full rounded-none border-b border-border h-8">
                 <TabsTrigger value="filters" className="text-[10px] flex-1 h-7">Filters</TabsTrigger>
@@ -773,7 +774,7 @@ export default function KnowledgeGraph() {
         )}
 
         {/* Graph canvas */}
-        <div ref={containerRef} className="flex-1 min-w-0 bg-card relative">
+        <div ref={containerRef} className="flex-1 min-w-0 min-h-[40vh] bg-card relative">
           {isLoading ? (
             <div className="flex items-center justify-center h-full text-muted-foreground">
               <Loader2 className="h-6 w-6 animate-spin mr-2" />
@@ -850,7 +851,7 @@ export default function KnowledgeGraph() {
 
         {/* Detail panel */}
         {selectedNode && (
-          <div className="w-72 shrink-0 border-l border-border bg-background overflow-y-auto">
+          <div className="w-full max-h-[45vh] sm:max-h-none sm:w-72 sm:shrink-0 border-t sm:border-t-0 sm:border-l border-border bg-background overflow-y-auto">
             <div className="p-4 space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground leading-tight">
