@@ -2,9 +2,22 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
+import { useBackClosesDialog } from "@/lib/back-closes-dialog";
 import { cn } from "@/lib/utils";
 
-const Dialog = DialogPrimitive.Root;
+const Dialog = ({ open: openProp, onOpenChange, defaultOpen, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) => {
+  const [inner, setInner] = React.useState(defaultOpen ?? false);
+  const open = openProp ?? inner;
+  const change = React.useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setInner(next);
+      onOpenChange?.(next);
+    },
+    [openProp, onOpenChange],
+  );
+  useBackClosesDialog(open, () => change(false));
+  return <DialogPrimitive.Root open={open} onOpenChange={change} {...props} />;
+};
 
 const DialogTrigger = DialogPrimitive.Trigger;
 

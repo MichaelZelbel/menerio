@@ -3,9 +3,22 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 import * as React from "react";
 
+import { useBackClosesDialog } from "@/lib/back-closes-dialog";
 import { cn } from "@/lib/utils";
 
-const Sheet = SheetPrimitive.Root;
+const Sheet = ({ open: openProp, onOpenChange, defaultOpen, ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) => {
+  const [inner, setInner] = React.useState(defaultOpen ?? false);
+  const open = openProp ?? inner;
+  const change = React.useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setInner(next);
+      onOpenChange?.(next);
+    },
+    [openProp, onOpenChange],
+  );
+  useBackClosesDialog(open, () => change(false));
+  return <SheetPrimitive.Root open={open} onOpenChange={change} {...props} />;
+};
 
 const SheetTrigger = SheetPrimitive.Trigger;
 
