@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { functionErrorMessage } from "@/lib/function-error";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sparkles, Link2, X, Loader2, ChevronDown, ChevronRight } from "lucide-react";
@@ -25,14 +26,15 @@ export function SuggestedLinksPanel({ noteId, onInsertWikilink }: SuggestedLinks
   const [expanded, setExpanded] = useState(false);
   const [loadRequested, setLoadRequested] = useState(false);
 
-  const { data, isLoading } = useQuery<{ suggestions: Suggestion[] }>({
+  const { data, isLoading, isError, error, refetch } = useQuery<{ suggestions: Suggestion[]; skipped?: string }>({
     queryKey: ["suggested-connections", noteId],
     enabled: !!user && loadRequested,
     queryFn: async () => {
       const res = await supabase.functions.invoke("suggest-connections", {
         body: { note_id: noteId },
       });
-      if (res.error) throw res.error;
+      // The function's own answer sits in the error; the person gets a sentence, not silence.
+      if (res.error) throw new Error(await functionErrorMessage(res.error, "Could not look for links right now."));
       return res.data;
     },
     staleTime: 5 * 60_000,
@@ -85,7 +87,18 @@ export function SuggestedLinksPanel({ noteId, onInsertWikilink }: SuggestedLinks
               Analyzing connections…
             </div>
           )}
-          {!isLoading && suggestions.length === 0 && (
+          {!isLoading && isError && (
+            <div className="text-[10px] text-muted-foreground">
+              <p>{error instanceof Error ? error.message : "Could not look for links right now."}</p>
+              <button type="button" onClick={() => refetch()} className="underline mt-1">Try again</button>
+            </div>
+          )}
+          {!isLoading && !isError && data?.skipped === "ai_hidden" && (
+            <p className="text-[10px] text-muted-foreground">
+              This note is hidden from AI, so no links are suggested.
+            </p>
+          )}
+          {!isLoading && !isError && data?.skipped !== "ai_hidden" && suggestions.length === 0 && (
             <p className="text-[10px] text-muted-foreground">
               No suggestions right now. Add more content or notes for the AI to find connections.
             </p>

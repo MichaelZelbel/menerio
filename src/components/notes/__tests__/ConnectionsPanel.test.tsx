@@ -138,3 +138,13 @@ describe("ConnectionsPanel related people", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/dashboard/people/c-42");
   });
 });
+
+describe("ConnectionsPanel for a note closed to AI", () => {
+  it("says so, and does not keep the empty answer for the day", async () => {
+    invokeMock.mockResolvedValue({ data: { connections: [], related_contacts: [], related_actions: [], insight: null, skipped: "ai_hidden" }, error: null });
+    mount();
+    expect(await screen.findByText(/hidden from AI/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No connections found yet/)).toBeNull();
+    expect(window.localStorage.getItem(CACHE_KEY)).toBeNull();
+  });
+});

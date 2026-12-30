@@ -30,6 +30,7 @@ interface ConnectionsData {
   related_contacts: { id: string; name: string; relationship: string | null }[];
   related_actions: { id: string; content: string; status: string }[];
   insight: string | null;
+  skipped?: string;
 }
 
 /**
@@ -117,7 +118,8 @@ export function ConnectionsPanel({ noteId }: { noteId: string }) {
         setError(res.data.error);
       } else {
         setData(res.data);
-        writeCachedConnections(noteId, res.data);
+        // A note closed to AI answers with nothing; keeping that would outlast the change.
+        if (!res.data?.skipped) writeCachedConnections(noteId, res.data);
       }
     } catch {
       setError("Failed to find connections");
@@ -148,6 +150,14 @@ export function ConnectionsPanel({ noteId }: { noteId: string }) {
         <Button variant="ghost" size="sm" onClick={refresh} className="text-xs gap-1">
           <RefreshCw className="h-3 w-3" /> Retry
         </Button>
+      </div>
+    );
+  }
+
+  if (data?.skipped === "ai_hidden") {
+    return (
+      <div className="text-center py-4">
+        <p className="text-xs text-muted-foreground">This note is hidden from AI, so no connections are looked up.</p>
       </div>
     );
   }
