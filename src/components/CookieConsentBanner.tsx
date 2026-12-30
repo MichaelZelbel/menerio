@@ -45,7 +45,8 @@ export function CookieConsentBanner() {
     return () => {
       watcher?.disconnect();
       window.removeEventListener("resize", apply);
-      body.style.paddingBottom = before;
+      if (before) body.style.paddingBottom = before;
+      else body.style.removeProperty("padding-bottom");
     };
   }, [visible]);
 
