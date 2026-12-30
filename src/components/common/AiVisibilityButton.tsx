@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -49,6 +51,21 @@ export function AiVisibilityButton({ kind, id, hidden, className, iconOnly = fal
   const [footprintOpen, setFootprintOpen] = useState(false);
   useEffect(() => setOptimistic(hidden), [hidden]);
 
+  // A note about a person marked sensitive is closed to AI whatever its own
+  // setting says. The database answers that as `ai_readable`; the button must
+  // not claim "visible to AI" for such a note.
+  const { data: readable } = useQuery({
+    queryKey: ["note-ai-readable", id],
+    enabled: kind === "note" && !hidden,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("notes").select("ai_readable").eq("id", id).maybeSingle();
+      if (error) throw error;
+      return data?.ai_readable !== false;
+    },
+    staleTime: 30_000,
+  });
+  const closedBySensitivePerson = kind === "note" && !hidden && readable === false;
+
   const pending = kind === "person" ? togglePerson.isPending : toggleItem.isPending;
 
   const onClick = () => {
@@ -84,7 +101,9 @@ export function AiVisibilityButton({ kind, id, hidden, className, iconOnly = fal
     }
   };
 
-  const tooltip = optimistic
+  const tooltip = closedBySensitivePerson
+    ? "Hidden from AI because this note is about someone you marked sensitive. Take the mark off that person to open it again."
+    : optimistic
     ? kind === "person"
       ? "Hidden from AI. Linked notes & moments are hidden too. Click to make visible."
       : "Hidden from AI: excluded from Lexicon, People, Knowledge Graph, AI Chat and MCP. Local search still finds it. Click to make visible."
@@ -92,24 +111,26 @@ export function AiVisibilityButton({ kind, id, hidden, className, iconOnly = fal
       ? "Visible to AI. Click to hide this person and everything linked to them from all AI features."
       : "Visible to AI: used in Lexicon, People profiles, Knowledge Graph, AI Chat, and MCP clients. Click to hide.";
 
-  const Icon = pending ? Loader2 : optimistic ? EyeOff : Eye;
-  const label = optimistic ? "Hidden" : "AI";
+  const shownHidden = optimistic || closedBySensitivePerson;
+  const Icon = pending ? Loader2 : shownHidden ? EyeOff : Eye;
+  const label = shownHidden ? "Hidden" : "AI";
 
   return (
     <>
       <TooltipProvider delayDuration={200}>
         <Tooltip>
           <TooltipTrigger asChild>
+            <span tabIndex={closedBySensitivePerson ? 0 : undefined} className="inline-flex">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onClick}
-              disabled={pending}
-              aria-pressed={optimistic}
+              disabled={pending || closedBySensitivePerson}
+              aria-pressed={shownHidden}
               className={cn(
                 "h-7 gap-1.5 px-2 text-xs font-normal",
-                optimistic
+                shownHidden
                   ? "text-muted-foreground border-dashed"
                   : "text-foreground",
                 className,
@@ -118,6 +139,7 @@ export function AiVisibilityButton({ kind, id, hidden, className, iconOnly = fal
               <Icon className={cn("h-3.5 w-3.5", pending && "animate-spin")} />
               {!iconOnly && <span>{label}</span>}
             </Button>
+            </span>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-xs">
             {tooltip}

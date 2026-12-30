@@ -37,6 +37,7 @@ export function useToggleAiVisibility(kind: AiKind) {
       if (kind === "notes") qc.invalidateQueries({ queryKey: ["note", id] });
       qc.invalidateQueries({ queryKey: ["contacts"] });
       qc.invalidateQueries({ queryKey: ["ai_hidden_counts"] });
+      qc.invalidateQueries({ queryKey: ["note-ai-readable"] });
       showToast.success(
         visibility === "hidden"
           ? "Hidden from AI — excluded from Lexicon, People, Graph, AI Chat & MCP"
@@ -70,6 +71,7 @@ export function useToggleSensitivePerson() {
       qc.invalidateQueries({ queryKey: ["contacts"] });
       qc.invalidateQueries({ queryKey: ["people"] });
       qc.invalidateQueries({ queryKey: ["ai_hidden_counts"] });
+      qc.invalidateQueries({ queryKey: ["note-ai-readable"] });
       showToast.success(
         isSensitive
           ? "Marked sensitive — hidden from all AI features"
