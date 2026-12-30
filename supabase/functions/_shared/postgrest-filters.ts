@@ -46,3 +46,39 @@ export function ilikeContains(column: string, q: string): string {
 export function ilikeAnyColumn(columns: string[], q: string): string {
   return columns.map((c) => ilikeContains(c, q)).join(",");
 }
+
+/** The separate words of a search, at most eight, without repeats. */
+function searchWords(q: string): string[] {
+  return [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 8);
+}
+
+/**
+ * Text search the way a person expects it: rows holding the exact text first,
+ * then rows holding all of its words in any order and column.
+ *
+ * Only the first half existed. "Budget Bertil" found nothing although both
+ * words stood in the note, and the searches that have no meaning-based half
+ * (Lexicon, moments, any search without AI credit) missed almost everything
+ * asked for with more than one word.
+ *
+ * `run` builds the query around the filters it is given and must select `key`.
+ * The second query is only sent when the exact text left room.
+ */
+export async function textSearch<R extends Record<string, unknown>>(
+  columns: string[],
+  q: string,
+  limit: number,
+  // deno-lint-ignore no-explicit-any -- the Supabase builder's generics do not survive a callback
+  run: (where: (query: any) => any) => PromiseLike<{ data: R[] | null; error: { message: string } | null }>,
+  key: keyof R & string = "id",
+): Promise<{ data: R[]; error: { message: string } | null }> {
+  const exact = await run((query) => query.or(ilikeAnyColumn(columns, q)));
+  if (exact.error) return { data: [], error: exact.error };
+  const rows = exact.data ?? [];
+  const words = searchWords(q);
+  if (words.length < 2 || rows.length >= limit) return { data: rows, error: null };
+  const loose = await run((query) => words.reduce((acc, word) => acc.or(ilikeAnyColumn(columns, word)), query));
+  if (loose.error) return { data: rows, error: null };
+  const seen = new Set(rows.map((r) => r[key]));
+  return { data: [...rows, ...(loose.data ?? []).filter((r) => !seen.has(r[key]))].slice(0, limit), error: null };
+}

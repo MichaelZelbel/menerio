@@ -86,6 +86,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -d merge_privacy_test -f scripts/test-merge-privacy.sql
           createdb person_delete_test
           psql -v ON_ERROR_STOP=1 -d person_delete_test -f scripts/test-person-delete.sql
+          createdb last_contact_test
+          psql -v ON_ERROR_STOP=1 -d last_contact_test -f scripts/test-last-contact.sql
 
   browser-account-isolation:
     runs-on: ubuntu-latest

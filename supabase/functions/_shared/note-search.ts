@@ -21,7 +21,7 @@
  * Pure on purpose: no Deno APIs and no network in this file. The embedding call
  * is injected, so the Node test runner can import this directly.
  */
-import { ilikeAnyColumn } from "./postgrest-filters.ts";
+import { textSearch } from "./postgrest-filters.ts";
 import { isGodspeedMirror } from "./mc-source.ts";
 import { rankHybridRows } from "./mc-ranking.ts";
 import type { DbClient } from "./db-client.ts";
@@ -259,19 +259,15 @@ export async function combinedNoteSearch(
   }
 
   // ---- text arm ----------------------------------------------------------
-  // Inside .or() PostgREST wants the value free of its own delimiters;
-  // ilikeAnyColumn quotes it, so the user's text goes in as typed.
-  let textQuery = db
-    .from("notes")
-    .select(NOTE_FIELDS)
-    .eq("user_id", opts.userId)
-    .eq("is_trashed", false)
-    .neq("ai_visibility", "hidden")
-    .or(ilikeAnyColumn(["title", "content"], query.toLowerCase()));
-  textQuery = applySourceFilter(textQuery, filter);
-  const { data: textRows, error: textErr } = await textQuery
-    .order("updated_at", { ascending: false })
-    .limit(SEARCH_MAX_LIMIT);
+  const { data: textRows, error: textErr } = await textSearch<SearchRow & Record<string, unknown>>(
+    ["title", "content"], query.toLowerCase(), SEARCH_MAX_LIMIT, (where) => applySourceFilter(where(db
+      .from("notes")
+      .select(NOTE_FIELDS)
+      .eq("user_id", opts.userId)
+      .eq("is_trashed", false)
+      .neq("ai_visibility", "hidden")), filter)
+      .order("updated_at", { ascending: false })
+      .limit(SEARCH_MAX_LIMIT));
   // With both arms down there is nothing to degrade to, and saying "no results"
   // would be a lie about the user's notes.
   if (textErr && !semanticOk) throw new Error(textErr.message);
@@ -279,9 +275,11 @@ export async function combinedNoteSearch(
   for (const r of (textRows || []) as SearchRow[]) {
     if (!sourceAppMatches(r.source_app, filter)) continue;
     if (opts.visible && !opts.visible(r)) continue;
+    // A note that only holds all the words is a hit, not an exact one.
+    const exact = `${r.title ?? ""}\n${r.content ?? ""}`.toLowerCase().includes(query.toLowerCase());
     const ex = byNote.get(r.id);
-    if (ex) ex.exact_phrase_match = true;
-    else byNote.set(r.id, { ...r, similarity: null, chunk: null, exact_phrase_match: true });
+    if (ex) ex.exact_phrase_match = exact;
+    else byNote.set(r.id, { ...r, similarity: null, chunk: null, exact_phrase_match: exact });
   }
 
   const ranked = rankHybridRows(Array.from(byNote.values()), query).slice(0, limit);

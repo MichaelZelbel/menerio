@@ -18,7 +18,7 @@
  * not have.
  */
 import { openRouterWithCredits } from "./llm-credits.ts";
-import { ilikeAnyColumn } from "./postgrest-filters.ts";
+import { textSearch } from "./postgrest-filters.ts";
 import {
   flagConflicts,
   flagStale,
@@ -518,15 +518,14 @@ export async function executeReadTool(
 
     case "search_notes_text": {
       const q = String(args.query ?? "").toLowerCase();
-      const { data, error } = await db
+      const { data, error } = await textSearch(["title", "content"], q, 10, (where) => where(db
         .from("notes")
         .select("id, title, content, tags, metadata")
         .eq("user_id", userId)
         .eq("is_trashed", false)
-        .eq("ai_visibility", "visible")
-        .or(ilikeAnyColumn(["title", "content"], q))
+        .eq("ai_visibility", "visible"))
         .order("updated_at", { ascending: false })
-        .limit(10);
+        .limit(10));
       if (error) return JSON.stringify({ error: error.message });
       let hidden: Set<string>;
       try {
@@ -545,14 +544,13 @@ export async function executeReadTool(
 
     case "search_media_text": {
       const q = String(args.query ?? "").toLowerCase();
-      const { data, error } = await db
+      const { data, error } = await textSearch(["extracted_text", "description"], q, 10, (where) => where(db
         .from("media_analysis")
         .select("id, note_id, storage_path, media_type, page_number, original_filename, extracted_text, description, topics")
         .eq("user_id", userId)
-        .eq("analysis_status", "complete")
-        .or(ilikeAnyColumn(["extracted_text", "description"], q))
+        .eq("analysis_status", "complete"))
         .order("created_at", { ascending: false })
-        .limit(10);
+        .limit(10));
       if (error) return JSON.stringify({ error: error.message });
       const noteIds = [...new Set((data || []).map((m: any) => m.note_id))];
       let noteTitles: Record<string, string> = {};

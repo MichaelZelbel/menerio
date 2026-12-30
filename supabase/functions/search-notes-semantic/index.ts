@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { ilikeAnyColumn } from "../_shared/postgrest-filters.ts";
+import { textSearch } from "../_shared/postgrest-filters.ts";
 import {
   getEmbeddingWithCredits,
 } from "../_shared/llm-credits.ts";
@@ -27,18 +27,18 @@ function json(body: unknown, status = 200) {
 
 async function ilikeFallback(userId: string, query: string, limit: number, caller: string) {
   const q = query.toLowerCase();
-  let qb = supabase
+  const { data, error } = await textSearch<Record<string, unknown>>(["title", "content"], q, limit, (where) => {
+    const qb = where(supabase
     .from("notes")
     .select(
       "id, title, content, metadata, tags, is_favorite, is_pinned, is_trashed, trashed_at, entity_type, source_app, source_id, source_url, is_external, sync_status, structured_fields, related, created_at, updated_at, ai_visibility"
     )
     .eq("user_id", userId)
-    .eq("is_trashed", false)
-    .or(ilikeAnyColumn(["title", "content"], q))
-    .order("updated_at", { ascending: false })
-    .limit(limit);
-  if (caller === "mcp") qb = qb.eq("ai_visibility", "visible");
-  const { data, error } = await qb;
+    .eq("is_trashed", false))
+      .order("updated_at", { ascending: false })
+      .limit(limit);
+    return caller === "mcp" ? qb.eq("ai_visibility", "visible") : qb;
+  });
   if (error) throw error;
   return (data || []).map((n: Record<string, unknown>) => ({
     ...n,

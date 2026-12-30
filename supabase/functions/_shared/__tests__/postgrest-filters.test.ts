@@ -4,7 +4,9 @@ import {
   pgOrValue,
   ilikeContains,
   ilikeAnyColumn,
+  textSearch,
 } from "../postgrest-filters.ts";
+import { memoryDb } from "./memory-db";
 
 describe("escapeLike", () => {
   it("escapes LIKE metacharacters", () => {
@@ -57,5 +59,48 @@ describe("ilikeAnyColumn", () => {
     // Three commas in the string, but only the middle one separates conditions;
     // the other two are inside quoted values.
     expect(filter).toBe('title.ilike."%a,b%",content.ilike."%a,b%"');
+  });
+});
+
+// "Budget Bertil" found nothing although both words stood in the note: every
+// text search asked for the words side by side.
+describe("textSearch", () => {
+  const db = memoryDb({
+    notes: [
+      { id: "newest", title: "Bertil", content: "the budget for the trip", n: 4 },
+      { id: "exact", title: "Trip", content: "Our Budget Bertil list", n: 1 },
+      { id: "one-word", title: "Budget", content: "nothing else", n: 3 },
+      { id: "percent", title: "100% wool", content: "", n: 2 },
+    ],
+  });
+  let sent = 0;
+  const search = (q: string, limit = 10) => {
+    sent = 0;
+    return textSearch<{ id: string }>(["title", "content"], q, limit, (where) => {
+      sent++;
+      return where(db.from("notes").select("id")).order("n", { ascending: false }).limit(limit);
+    });
+  };
+  const ids = async (q: string, limit?: number) => (await search(q, limit)).data.map((r) => r.id);
+
+  it("puts the exact text first and adds rows that hold all the words", async () => {
+    expect(await ids("budget bertil")).toEqual(["exact", "newest"]);
+  });
+  it("does not add rows that hold only some of the words", async () => {
+    expect(await ids("budget wool")).toEqual([]);
+  });
+  it("asks once for a single word, and once when the exact text already fills the list", async () => {
+    expect(await ids("bertil")).toEqual(["newest", "exact"]);
+    expect(sent).toBe(1);
+    expect(await ids("budget bertil", 1)).toEqual(["exact"]);
+    expect(sent).toBe(1);
+  });
+  it("takes % in a word literally", async () => {
+    expect(await ids("100% wool")).toEqual(["percent"]);
+    expect(await ids("1% wool")).toEqual([]);
+  });
+  it("hands a database error on", async () => {
+    const r = await textSearch(["title"], "a b", 5, () => Promise.resolve({ data: null, error: { message: "timeout" } }));
+    expect(r).toEqual({ data: [], error: { message: "timeout" } });
   });
 });

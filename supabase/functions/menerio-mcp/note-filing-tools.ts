@@ -54,6 +54,7 @@ export function registerNoteFilingTools(
   const captureNoteHandler = async ({ content, title, folder_path, tags }: CaptureNoteArgs) => {
     try {
       const owner = userId();
+      if (!content.trim() && !title?.trim()) return text("The note is empty: pass content or a title. Nothing was created.", true);
 
       // Refuse the mirror's tree BEFORE anything is spent or written. Same
       // normalisation as update_note and Mission Control API, so "/Godspeed/rules/" cannot

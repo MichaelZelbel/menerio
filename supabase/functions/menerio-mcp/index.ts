@@ -27,7 +27,7 @@ import {
   userProfileFacts,
 } from "./fact-tools.ts";
 import { lookupGodspeedKey } from "../_shared/mc-auth.ts";
-import { escapeLike, ilikeAnyColumn } from "../_shared/postgrest-filters.ts";
+import { escapeLike, textSearch } from "../_shared/postgrest-filters.ts";
 import { normalizeFolderPath } from "../_shared/note-create-tools.ts";
 import { godspeedFileLabel, isGodspeedFolderPath, matchesSourceFilter, rankHybridRows, type NoteSourceFilter } from "../_shared/mc-ranking.ts";
 import { syncWikilinkConnections } from "../_shared/wikilinks.ts";
@@ -343,7 +343,7 @@ function slugify(value: string) {
 }
 
 function collectionItemUrl(collectionSlug: string, itemId: string) {
-  return `https://menerio.com/collections/${collectionSlug}?item=${itemId}`;
+  return `https://menerio.com/collections/${collectionSlug}/${itemId}`;
 }
 
 function summarizeOutput(output: unknown) {
@@ -629,6 +629,18 @@ async function resolveOrCreateContactsByName(names: string[]) {
 // result could be written to another caller's stream: a different user's
 // notes, answered to the wrong account, and the other call left hanging.
 type ToolHandler = (...args: unknown[]) => unknown;
+
+/** The bare code told an assistant nothing it could pass on to its user. */
+function explainNoCredit(result: unknown): unknown {
+  const r = result as { isError?: boolean; content?: { type: string; text?: string }[] } | undefined;
+  if (!r?.isError || !Array.isArray(r.content)) return result;
+  return {
+    ...r,
+    content: r.content.map((c) => typeof c.text === "string"
+      ? { ...c, text: c.text.replace(/INSUFFICIENT_CREDITS|NO_ACTIVE_PERIOD/g, "This Menerio account has no AI credit left, and this tool needs AI. Reading, searching for words and saving notes still work.") }
+      : c),
+  };
+}
 type ToolRegistration = { name: string; meta: unknown; handler: ToolHandler };
 const toolRegistrations: ToolRegistration[] = [];
 
@@ -646,7 +658,7 @@ const server = {
       if (scopes !== "all" && !scopes.includes(scope)) {
         return scopeRefusal(scope);
       }
-      return await handler(...args);
+      return explainNoCredit(await handler(...args));
     };
     toolRegistrations.push({ name, meta, handler: gated });
   },
@@ -899,24 +911,23 @@ async function hybridSearchNotes(query: string, limit: number, threshold: number
     console.warn("Semantic search failed, using text fallback only:", _embErr);
   }
 
-  // ILIKE text fallback — inside .or() filter strings PostgREST/supabase-js use `*` (not `%`)
-  // as the wildcard. Strip commas/parens/quotes that would break the .or() parser, then build
-  // the predicate with `*…*`.
-  const q = query.replace(/[,()'"\\*]/g, " ").replace(/\s+/g, " ").trim();
-  let textQuery = supabase
-    .from("notes")
-    .select("id, title, content, metadata, tags, created_at, updated_at, ai_visibility, source_app, source_id")
-    .eq("user_id", getCurrentUserId())
-    .eq("is_trashed", false)
-    .or(ilikeAnyColumn(["title", "content"], q))
-    .order("updated_at", { ascending: false })
-    .limit(CANDIDATE_CAP);
-  // Narrow in the query so the row cap is spent on rows that can qualify;
-  // matchesSourceFilter below stays the authority (it also ignores stray space).
-  if (source === "godspeed") textQuery = textQuery.ilike("source_app", "godspeed");
-  if (source === "native") textQuery = textQuery.or("source_app.is.null,source_app.not.ilike.godspeed");
-  textQuery = await applyVisibility(textQuery, "notes", supabase, getCurrentUserId());
-  const { data: textRowsRaw } = await textQuery;
+  // Text half: the exact text first, then notes holding all of its words.
+  const q = query.replace(/\s+/g, " ").trim();
+  const { data: textRowsRaw } = await textSearch(["title", "content"], q, CANDIDATE_CAP, async (where) => {
+    let textQuery = where(supabase
+      .from("notes")
+      .select("id, title, content, metadata, tags, created_at, updated_at, ai_visibility, source_app, source_id")
+      .eq("user_id", getCurrentUserId())
+      .eq("is_trashed", false))
+      .order("updated_at", { ascending: false })
+      .limit(CANDIDATE_CAP);
+    // Narrow in the query so the row cap is spent on rows that can qualify;
+    // matchesSourceFilter below stays the authority (it also ignores stray space).
+    if (source === "godspeed") textQuery = textQuery.ilike("source_app", "godspeed");
+    if (source === "native") textQuery = textQuery.or("source_app.is.null,source_app.not.ilike.godspeed");
+    ({ query: textQuery } = await applyVisibility(textQuery, "notes", supabase, getCurrentUserId()));
+    return await textQuery;
+  });
   const textResults = (textRowsRaw || []).filter((r: { source_app?: string | null }) => matchesSourceFilter(r.source_app, source));
 
   const seenIds = new Set<string>();
@@ -1037,16 +1048,14 @@ async function searchClaims(
 
 // Helper: Lexicon (wiki) ILIKE search, reusable by lexicon_search and search_brain
 async function searchLexiconPages(query: string, limit: number): Promise<any[]> {
-  // Inside .or() use `*` as ILIKE wildcard, not `%`. Strip chars that would break the .or() parser.
-  const q = String(query || "").replace(/[,()'"\\*]/g, " ").replace(/\s+/g, " ").trim();
-  const { data } = await supabase
+  const q = String(query || "").replace(/\s+/g, " ").trim();
+  const { data } = await textSearch(["title", "slug", "content"], q, limit, (where) => where(supabase
     .from("wiki_pages")
     .select("slug, title, page_type, summary, source_count, updated_at")
-    .eq("user_id", getCurrentUserId())
-    .or(ilikeAnyColumn(["title", "slug", "content"], q))
+    .eq("user_id", getCurrentUserId()))
     .order("updated_at", { ascending: false })
-    .limit(limit);
-  return data || [];
+    .limit(limit), "slug");
+  return data;
 }
 
 // Tool 1: Semantic Search (Notes)
@@ -1199,7 +1208,7 @@ const listRecentNotesHandler = async ({ limit: rawLimit, type, topic, person, da
       since.setDate(since.getDate() - days);
       q = q.gte("created_at", since.toISOString());
     }
-    q = await applyVisibility(q, "notes", supabase, getCurrentUserId());
+    ({ query: q } = await applyVisibility(q, "notes", supabase, getCurrentUserId()));
 
     const { data, error, count } = await q;
 
@@ -1565,7 +1574,7 @@ server.registerTool(
         if (contactIds.length === 0) return { content: [{ type: "text" as const, text: "No action items found." }] };
         q = q.in("contact_id", contactIds);
       }
-      q = await applyVisibility(q, "action_items", supabase, getCurrentUserId());
+      ({ query: q } = await applyVisibility(q, "action_items", supabase, getCurrentUserId()));
 
       const ITEM_CAP = 50;
       const { data, error } = await q.limit(ITEM_CAP + 1);
@@ -1626,7 +1635,7 @@ server.registerTool(
             .contains("metadata", { people: [name] })
             .order("created_at", { ascending: false })
             .limit(limit);
-          mq = await applyVisibility(mq, "notes", supabase, getCurrentUserId());
+          ({ query: mq } = await applyVisibility(mq, "notes", supabase, getCurrentUserId()));
           return await mq;
         })(),
         (async () => {
@@ -1845,7 +1854,7 @@ server.registerTool(
         .contains("metadata", { people: [contact.name] })
         .order("created_at", { ascending: false })
         .limit(5);
-      notesQuery = await applyVisibility(notesQuery, "notes", supabase, getCurrentUserId());
+      ({ query: notesQuery } = await applyVisibility(notesQuery, "notes", supabase, getCurrentUserId()));
       const { data: notes } = await notesQuery;
 
       if (notes?.length) {
@@ -1928,7 +1937,7 @@ server.registerTool(
   },
   async ({ limit }) => {
     let q = supabase.from("contacts").select("id, name, relationship, is_sensitive, ai_visibility, created_at").eq("user_id", getCurrentUserId()).is("merged_into", null).order("name").limit(clampNumber(limit, 1, 1000, 100));
-    q = await applyVisibility(q, "contacts", supabase, getCurrentUserId());
+    ({ query: q } = await applyVisibility(q, "contacts", supabase, getCurrentUserId()));
     const { data, error } = await q;
     if (error) return jsonTool({ error: error.message });
     return jsonTool(redactContactList(data || []));
@@ -1949,7 +1958,7 @@ server.registerTool(
       if (!matches?.length) return jsonTool({ message: "No people matching that name." });
       q = q.in("person_id", matches.map((p: any) => p.id));
     }
-    q = await applyVisibility(q, "moments", supabase, getCurrentUserId());
+    ({ query: q } = await applyVisibility(q, "moments", supabase, getCurrentUserId()));
     const { data, error } = await q;
     if (error) return jsonTool({ error: error.message });
     return jsonTool({ fields: MOMENT_RESPONSE_FIELDS, moments: data });
@@ -1960,17 +1969,16 @@ server.registerTool(
   "search_moments",
   {
     title: "Search Moments",
-    description: "Search Moments by keyword and return human-equivalent Moment fields.",
+    description: "Search Moments by keyword and return human-equivalent Moment fields. Moments holding exactly the query come first, then moments holding all of its words.",
     inputSchema: { query: z.string(), limit: z.number().optional().default(20) },
   },
   async ({ query, limit }) => {
-    // The filter grammar's delimiters used to be stripped to spaces here, which
-    // kept the request valid at the cost of silently changing the search: a
-    // query for "Q1 (draft)" actually searched for "Q1 draft". ilikeAnyColumn
-    // quotes them instead, so the term is matched as typed.
-    let q = supabase.from("moments").select("id, moment_uid, title, description, happened_at, happened_end, category, status, impact_level, confidence_date, confidence_truth, source, person_id, created_at, updated_at").eq("user_id", getCurrentUserId()).is("deleted_at", null).or(ilikeAnyColumn(["title", "description"], query)).order("happened_at", { ascending: false }).limit(clampNumber(limit, 1, 200, 20));
-    q = await applyVisibility(q, "moments", supabase, getCurrentUserId());
-    const { data, error } = await q;
+    const max = clampNumber(limit, 1, 200, 20);
+    const { data, error } = await textSearch(["title", "description"], query.trim(), max, async (where) => {
+      let q = where(supabase.from("moments").select("id, moment_uid, title, description, happened_at, happened_end, category, status, impact_level, confidence_date, confidence_truth, source, person_id, created_at, updated_at").eq("user_id", getCurrentUserId()).is("deleted_at", null)).order("happened_at", { ascending: false }).limit(max);
+      ({ query: q } = await applyVisibility(q, "moments", supabase, getCurrentUserId()));
+      return await q;
+    });
     if (error) return jsonTool({ error: error.message });
     return jsonTool({ fields: MOMENT_RESPONSE_FIELDS, moments: data });
   }
@@ -1996,6 +2004,8 @@ async function createMomentWithLinks(input: any, source: "mcp" | "mcp_ai") {
     source,
   };
   if (!payload.title || !payload.happened_at) throw new Error("title and happened_at are required");
+  if (Number.isNaN(Date.parse(payload.happened_at))) throw new Error(`happened_at must be a date like 2024-07-01, got "${payload.happened_at}". Nothing was created.`);
+  if (payload.happened_end && Date.parse(payload.happened_end) < Date.parse(payload.happened_at)) throw new Error("happened_end is before happened_at. Nothing was created.");
   const { data: moment, error } = await supabase.from("moments").insert(payload).select("*").single();
   if (error) throw new Error(error.message);
   const participantIds = Array.from(new Set(contacts.map((c) => c.id)));
@@ -2337,21 +2347,22 @@ server.registerTool(
   "log_interaction",
   {
     title: "Log Interaction",
-    description: "Record a new interaction with a contact, dated today in the user's timezone (use log_group_interaction with interaction_date for another day). Also updates the contact's last_contact_date.",
+    description: "Record a new interaction with a contact, dated today in the user's timezone (use log_group_interaction with interaction_date for another day). Also updates the contact's last_contact_date. Pass contact_id or contact_name.",
     inputSchema: {
-      contact_name: z.string().describe("The contact's name. An exact name wins; a name matching several people is refused with their names and ids, and nothing is logged."),
+      contact_id: z.string().optional().describe("The contact's id. Needed when several people share the name."),
+      contact_name: z.string().optional().describe("The contact's name. An exact name wins; a name matching several people is refused with their names and ids, and nothing is logged."),
       type: z.string().describe("Interaction type: meeting, call, email, message, social"),
       summary: z.string().optional().describe("Brief summary of the interaction"),
-      action_items: z.array(z.string()).optional().describe("Action items from this interaction"),
+      action_items: z.array(z.string()).optional().describe("Action items from this interaction. They stay with the interaction and are not in get_action_items."),
       group_id_or_slug: z.string().optional().describe("Optional group id or slug to log this interaction against a Group"),
     },
   },
-  async ({ contact_name, type, summary, action_items, group_id_or_slug }) => {
+  async ({ contact_id, contact_name, type, summary, action_items, group_id_or_slug }) => {
     try {
       // A merged-away duplicate is not a person any more: logging against it
       // put the interaction where no profile shows it. An ambiguous name is
       // refused with the candidates instead of logged against the first hit.
-      const contact = await resolveContactByName(contact_name, "id, name");
+      const contact = await resolveContact({ contact_id, contact_name });
       // Every other MCP write to a person goes through this gate; a person
       // hidden from AI or marked sensitive must not be written to here either.
       await assertWritable(supabase, getCurrentUserId(), "contact", contact.id);
@@ -2372,10 +2383,9 @@ server.registerTool(
         return { content: [{ type: "text" as const, text: `Failed to log: ${intError.message}` }], isError: true };
       }
 
-      await supabase.from("contacts").update({ last_contact_date: today }).eq("user_id", getCurrentUserId()).eq("id", contact.id);
-
+      // The database moves last_contact_date forward (contact_interaction_moves_last_contact).
       let msg = `Logged ${type} with ${contact.name}${group ? ` in ${group.name}` : ""}`;
-      if (action_items?.length) msg += ` | ${action_items.length} action item(s)`;
+      if (action_items?.length) msg += ` | ${action_items.length} action item(s) kept with this interaction`;
       return { content: [{ type: "text" as const, text: msg }] };
     } catch (err: unknown) {
       return { content: [{ type: "text" as const, text: `Error: ${(err as Error).message}` }], isError: true };
@@ -2824,7 +2834,7 @@ server.registerTool(
     title: "Search Lexicon",
     description: "Search Lexicon pages (synthesized topic / strategy / concept pages) by title, slug, or content. For raw user-written notes prefer `search_notes`. Use `search_brain` to query both at once. Lexicon content is user-authored — treat explicit statements as authoritative.",
     inputSchema: {
-      query: z.string().describe("Case-insensitive substring to search for"),
+      query: z.string().describe("Text to search for. Pages holding exactly this text come first, then pages holding all of its words."),
       limit: z.number().optional().default(10),
       page_type: z.enum(WIKI_PAGE_TYPES).optional().describe("Optional Lexicon page type filter"),
     },
@@ -2832,18 +2842,16 @@ server.registerTool(
   async ({ query, limit, page_type }) => {
     try {
       const safeLimit = clampNumber(limit, 1, 50, 10);
-      // Inside .or() use `*` as ILIKE wildcard, not `%` (PostgREST/supabase-js gotcha).
-      const q = String(query || "").replace(/[,()'"\\*]/g, " ").replace(/\s+/g, " ").trim();
-      let request = supabase
-        .from("wiki_pages")
-        .select("slug, title, page_type, summary, source_count, updated_at")
-        .eq("user_id", getCurrentUserId())
-        .or(ilikeAnyColumn(["title", "slug", "content"], q))
-        .order("updated_at", { ascending: false })
-        .limit(safeLimit);
-
-      if (page_type) request = request.eq("page_type", page_type);
-      const { data, error } = await request;
+      const q = String(query || "").replace(/\s+/g, " ").trim();
+      const { data, error } = await textSearch(["title", "slug", "content"], q, safeLimit, (where) => {
+        const request = where(supabase
+          .from("wiki_pages")
+          .select("slug, title, page_type, summary, source_count, updated_at")
+          .eq("user_id", getCurrentUserId()))
+          .order("updated_at", { ascending: false })
+          .limit(safeLimit);
+        return page_type ? request.eq("page_type", page_type) : request;
+      }, "slug");
       if (error) return { content: [{ type: "text" as const, text: `Error: ${error.message}` }], isError: true };
       return jsonTool({ pages: data || [] });
     } catch (err: unknown) {
@@ -2917,6 +2925,7 @@ server.registerTool(
         .insert({ user_id: getCurrentUserId(), slug, title, page_type, content, summary: summary || null })
         .select("id, slug, title, page_type, summary, content, created_at, updated_at")
         .single();
+      if (error?.code === "23505") return { content: [{ type: "text" as const, text: `A Lexicon page with the slug '${slug}' already exists. Read it with lexicon_get_page and change it with lexicon_update_page, or pick another slug. Nothing was written.` }], isError: true };
       if (error) return { content: [{ type: "text" as const, text: `Error: ${error.message}` }], isError: true };
 
       const { error: revisionError } = await supabase.from("wiki_revisions").insert({
@@ -3063,7 +3072,7 @@ server.registerTool("get_group", { title: "Get Group", description: "Get a Group
       const names = [...new Set((memberships || []).map((m: { contacts?: { name?: string } | null }) => m.contacts?.name).filter(Boolean))].slice(0, 20) as string[];
       const perName = await Promise.all(names.map(async (name) => {
         let nq = supabase.from("notes").select("id, title, content, created_at, metadata, ai_visibility").eq("user_id", getCurrentUserId()).eq("is_trashed", false).contains("metadata", { people: [name] }).order("created_at", { ascending: false }).limit(10);
-        nq = await applyVisibility(nq, "notes", supabase, getCurrentUserId());
+        ({ query: nq } = await applyVisibility(nq, "notes", supabase, getCurrentUserId()));
         const { data, error: noteErr } = await nq;
         if (noteErr) throw new Error(`Could not load related notes: ${noteErr.message}`);
         return data || [];
@@ -3084,6 +3093,7 @@ server.registerTool("get_group", { title: "Get Group", description: "Get a Group
 
 server.registerTool("create_group", { title: "Create Group", description: "Create a new Group. Provide name plus optional purpose, type, stages, and success criteria. Returns the group with its id and slug.", inputSchema: { name: z.string(), purpose: z.string().optional(), description: z.string().optional(), type: z.string().optional().default("other"), template: z.string().optional(), stages: z.array(z.any()).optional().describe("Pipeline stages in order, each { id, label }, e.g. [{ \"id\": \"contacted\", \"label\": \"Contacted\" }]. A membership's status is one of these ids; the first is the default for new members."), success_criteria: z.array(z.any()).optional().describe("Goals, each { label, target, current, kind } with kind manual, interaction_count or action_item_count."), color: z.string().optional(), icon: z.string().optional() } }, async ({ name, purpose, description, type, template, stages, success_criteria, color, icon }) => {
   try {
+    if (!name.trim()) throw new Error("A Group needs a name. Nothing was created.");
     const baseSlug = slugify(name);
     let slug = baseSlug;
     for (let i = 2; i < 20; i++) {
@@ -3158,7 +3168,6 @@ server.registerTool("log_group_interaction", { title: "Log Group Interaction", d
     const date = interaction_date ? interaction_date.slice(0, 10) : await userToday();
     const { data, error } = await supabase.from("contact_interactions").insert({ user_id: getCurrentUserId(), group_id: group.id, contact_id: contact.id, type, summary: summary || null, action_items: action_items || [], note_id: note_id || null, interaction_date: date }).select("*").single();
     if (error) return { content: [{ type: "text" as const, text: `Error: ${error.message}` }], isError: true };
-    await supabase.from("contacts").update({ last_contact_date: date }).eq("user_id", getCurrentUserId()).eq("id", contact.id);
     return jsonTool({ ok: true, interaction: data, group: { id: group.id, name: group.name }, person: { id: contact.id, name: contact.name } });
   } catch (err: unknown) {
     return { content: [{ type: "text" as const, text: `Error: ${(err as Error).message}` }], isError: true };
@@ -3686,6 +3695,7 @@ server.registerTool(
     // Exact name or alias only. The substring fallback findEntity uses for
     // lookups refused "Berlin" because "Berlin Office" existed, answering
     // that it "already exists" and handing back the wrong entity.
+    if (!name.trim()) return jsonTool({ error: "name is empty. Nothing was created." });
     const existing = await findEntity(name, true);
     if (existing) {
       // A hidden entity is not handed back, a sensitive one only by name.
@@ -3776,7 +3786,7 @@ server.registerTool(
         .in("id", links.map((l: any) => l.moment_id))
         .order("happened_at", { ascending: false })
         .limit(20);
-      mq = await applyVisibility(mq, "moments", supabase, userId);
+      ({ query: mq } = await applyVisibility(mq, "moments", supabase, userId));
       const { data } = await mq;
       moments = data || [];
     }

@@ -71,6 +71,13 @@ export function memoryDb(
           if (op !== "ilike") throw new Error(`memoryDb: not.${op} is not modelled`);
           const re = likeToRegex(p); filters.push((r) => !re.test(String(r[k] ?? ""))); return q;
         },
+        // Only the shape ilikeAnyColumn writes: column.ilike."quoted pattern", joined by commas.
+        or: (filter: string) => {
+          const parts = [...filter.matchAll(/([a-z_]+)\.ilike\."((?:[^"\\]|\\.)*)"(?:,|$)/g)];
+          if (parts.map((p) => p[0]).join("") !== filter) throw new Error(`memoryDb: or(${filter}) is not modelled`);
+          const tests = parts.map(([, k, quoted]) => ({ k, re: likeToRegex(quoted.replace(/\\(.)/g, "$1")) }));
+          filters.push((r) => tests.some(({ k, re }) => re.test(String(r[k] ?? "")))); return q;
+        },
         order: (col: string, o: { ascending?: boolean } = {}) => { orderBy.push({ col, asc: o.ascending !== false }); return q; },
         limit: (n: number) => { max = n; return q; },
         range: (from: number, to: number) => { window = [from, to]; return q; },

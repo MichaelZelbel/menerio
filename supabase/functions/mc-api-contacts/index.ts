@@ -154,13 +154,7 @@ Deno.serve(async (req) => {
 
       if (error) return dbErrorResponse(error);
 
-      // Update last_contact_date on the contact
-      await supabase
-        .from("contacts")
-        .update({ last_contact_date: interactionData.interaction_date })
-        .eq("id", action)
-        .eq("user_id", userId);
-
+      // The database moves last_contact_date forward (contact_interaction_moves_last_contact).
       return json({ data }, 201);
     }
 

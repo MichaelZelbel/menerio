@@ -28,12 +28,14 @@ function settingsClient(fail = false): Row {
   };
 }
 
-/** Records the filters a tool query was given. */
+/** Records the filters a tool query was given. Like the real builder, it runs when it is awaited. */
 function recordingQuery() {
   const calls: string[] = [];
   const q: Row = {
     eq: (k: string, v: unknown) => { calls.push(`eq ${k}=${v}`); return q; },
     or: (f: string) => { calls.push(`or ${f}`); return q; },
+    limit: (n: number) => { calls.push(`limit ${n}`); return q; },
+    then: (ok: (v: unknown) => unknown) => { calls.push("sent"); return Promise.resolve(ok({ data: [], error: null })); },
   };
   return { q, calls };
 }
@@ -43,6 +45,16 @@ describe("applyVisibility", () => {
     const { q, calls } = recordingQuery();
     await enterVisibilityScope(() => applyVisibility(q, "action_items", settingsClient(), USER));
     expect(calls).toEqual(["eq ai_visibility=visible", `or contact_id.is.null,contact_id.not.in.(${SENSITIVE})`]);
+  });
+
+  it("hands the query back unsent, so the caller can still add to it", async () => {
+    for (const table of ["notes", "contacts", "moments", "action_items"] as const) {
+      const { q, calls } = recordingQuery();
+      const { query } = await enterVisibilityScope(() => applyVisibility(q, table, settingsClient(), USER));
+      expect(calls).not.toContain("sent");
+      await query.limit(51);
+      expect(calls.slice(-2)).toEqual(["limit 51", "sent"]);
+    }
   });
 
   it("still filters moments on person_id", async () => {

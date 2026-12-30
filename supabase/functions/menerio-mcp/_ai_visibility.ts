@@ -52,15 +52,20 @@ export async function shouldHideSensitiveLinked(supabase: any, userId: string): 
  * - Always excludes ai_visibility='hidden'.
  * - For moments (person_id) and action_items (contact_id), excludes rows whose
  *   person is in the sensitive set (when hide_sensitive_from_ai is on).
+ *
+ * The builder comes back inside an object. A Supabase query runs as soon as it
+ * is awaited, so returning it bare from this async function sent it off, and a
+ * caller that then added `.limit()` got "q.limit is not a function"
+ * (get_action_items, from 2026-09-23).
  */
 export async function applyVisibility(
   query: any,
   table: "notes" | "contacts" | "moments" | "action_items" | "collection_items",
   supabase: any,
   userId: string,
-) {
+): Promise<{ query: any }> {
   let q = query.eq("ai_visibility", "visible");
-  if (table === "contacts") return q;
+  if (table === "contacts") return { query: q };
 
   if (table === "moments" || table === "action_items") {
     if (await shouldHideSensitiveLinked(supabase, userId)) {
@@ -76,7 +81,7 @@ export async function applyVisibility(
       }
     }
   }
-  return q;
+  return { query: q };
 }
 
 /**
