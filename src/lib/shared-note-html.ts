@@ -65,3 +65,23 @@ export function sanitizeSharedNoteHtml(html: string): string {
     FORBID_ATTR,
   }) as string;
 }
+
+/**
+ * A public reader cannot open the owner's other notes, so a `[[Title]]` link
+ * is shown as its words, without the brackets (`[[Title|shown]]` as `shown`).
+ * Fenced code is left as it is.
+ */
+export function wikilinksToText(markdown: string): string {
+  let inFence = false;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+      if (inFence) return line;
+      return line
+        .split(/(`[^`]*`)/)
+        .map((part) => (part.startsWith("`") ? part : part.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, title: string, shown?: string) => (shown ?? title).trim())))
+        .join("");
+    })
+    .join("\n");
+}

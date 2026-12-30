@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeSharedNoteHtml } from "../shared-note-html";
+import { sanitizeSharedNoteHtml, wikilinksToText } from "../shared-note-html";
 
 function parse(html: string) {
   const div = document.createElement("div");
@@ -37,5 +37,14 @@ describe("sanitizeSharedNoteHtml", () => {
     const out = parse("<style>body{display:none}</style><script>alert(1)</script><p>ok</p>");
     expect(out.querySelector("style, script")).toBeNull();
     expect(out.textContent).toBe("ok");
+  });
+});
+
+describe("wikilinksToText", () => {
+  it("shows a note link as its words, without brackets", () => {
+    expect(wikilinksToText("See [[Garden plan for May]] and [[Trip to Porto|the trip]].")).toBe("See Garden plan for May and the trip.");
+  });
+  it("leaves code alone", () => {
+    expect(wikilinksToText("`[[a]]`\n```\n[[b]]\n```\n[[c]]")).toBe("`[[a]]`\n```\n[[b]]\n```\nc");
   });
 });
