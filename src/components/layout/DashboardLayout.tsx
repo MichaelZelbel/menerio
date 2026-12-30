@@ -22,7 +22,7 @@ export function DashboardLayout() {
     <SidebarProvider>
       <div className="min-h-screen flex w-full">
         <DashboardSidebar />
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 flex flex-col min-w-0">
           <header className="h-14 flex items-center gap-4 border-b bg-background px-4">
             <SidebarTrigger />
             <DashboardSearch />
@@ -36,7 +36,7 @@ export function DashboardLayout() {
 
 
           
-          <main className="flex-1 overflow-auto p-6">
+          <main className="flex-1 overflow-auto p-4 sm:p-6">
             {/* A crashing page no longer takes the sidebar with it, and the
                 boundary clears on the next navigation. Loading a page's code
                 keeps the sidebar and header on screen. */}
