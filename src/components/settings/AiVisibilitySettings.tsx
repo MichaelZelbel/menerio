@@ -84,8 +84,8 @@ export function AiVisibilitySettings() {
               </Label>
               <p className="text-xs text-muted-foreground max-w-md">
                 When a person is marked as <em>sensitive</em>, all notes,
-                moments and action items that mention them are automatically
-                treated as hidden from AI — no per-item toggle needed.
+                moments and action items that mention them, and their Lexicon
+                page, are treated as hidden from AI. No per-item toggle needed.
               </p>
             </div>
             <Switch
@@ -101,7 +101,7 @@ export function AiVisibilitySettings() {
           <p className="font-medium text-foreground">How per-item visibility works</p>
           <p>
             Use the <span className="font-mono">AI / Hidden</span> button on
-            any note, person, moment or collection item to toggle visibility.
+            any note or person to toggle visibility.
             When you hide a note for the first time, a footprint dialog opens
             so you can clean up Lexicon contributions, profile entries, and
             graph edges that were derived earlier.
