@@ -116,6 +116,7 @@ import { markdownToHtml, tiptapJsonToMarkdown } from "@/utils/markdown-converter
 import { resolveAttachmentImagesInHtml } from "@/lib/upload-attachment";
 import { resolveEditorAttachments, openSavedNoteTab } from "@/lib/editor-async-safety";
 import { isLocalFirstActive } from "@/sync/sync-health";
+import { saveNoteOnExit, trackAccessToken } from "@/lib/noteExitSave";
 import { getDb } from "@/sync/db";
 import { buildTitleMap, resolveWikilinksInHtml } from "@/lib/wikilink-resolver";
 import { escapeLike, fetchAllPages, pgOrValue } from "@/lib/postgrest";
@@ -893,11 +894,24 @@ export function NoteEditor({ note, onNoteDeleted, showLocalGraph: showLocalGraph
       if (syncTimer.current) clearTimeout(syncTimer.current);
     };
     flushSavesRef.current = flushSaves;
+    trackAccessToken();
     const onVisibility = () => { if (document.visibilityState === "hidden") flushSaves(); };
-    window.addEventListener("pagehide", flushSaves);
+    // The page is going away: the normal save starts too late to be sent, so
+    // the unsaved words also go out in a request that outlives the page.
+    const onPageHide = () => {
+      if (!isLocalFirstActive()) {
+        const unsaved: { content?: string; title?: string } = {};
+        const content = queuedContentRef.current ?? pendingSaveContentRef.current;
+        if (content !== null) unsaved.content = content;
+        if (pendingSaveTitleRef.current !== null) unsaved.title = pendingSaveTitleRef.current;
+        saveNoteOnExit(activeNoteIdRef.current, unsaved);
+      }
+      flushSaves();
+    };
+    window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener("pagehide", flushSaves);
+      window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibility);
       flushSaves();
     };

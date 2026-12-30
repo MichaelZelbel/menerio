@@ -16,8 +16,8 @@ const state = vi.hoisted(() => ({
   editorOptions: null as null | { onUpdate: (event: { editor: { getJSON: () => unknown; getText: () => string; isFocused?: boolean } }) => void },
   row: { id: "note-1", user_id: "user-1", title: "", content: "", tags: [], is_trashed: false },
 }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {
-  auth: { getSession: async () => ({ data: { session: { user: { id: "user-1" } } } }) },
+vi.mock("@/integrations/supabase/client", () => ({ SUPABASE_URL: "https://db.example", SUPABASE_PUBLISHABLE_KEY: "anon-key", supabase: {
+  auth: { getSession: async () => ({ data: { session: { access_token: "token-1", user: { id: "user-1" } } } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
   functions: { invoke: state.invoke },
   rpc: state.rpc,
   from: () => {
@@ -305,6 +305,36 @@ describe("browser note scheduling", () => {
     expect(state.save).toHaveBeenCalledTimes(2);
     expect(state.invoke).not.toHaveBeenCalled();
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  });
+  it("sends the last words in a request that outlives the page when the tab is closed within the delay", async () => {
+    const sent = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", sent);
+    const view = render(<NoteEditor note={editorNote} />, { wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    typeContent("last words typed just before closing");
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    const call = sent.mock.calls.find(([url]) => String(url).includes("/rest/v1/notes?id=eq.note-1"));
+    expect(call).toBeTruthy();
+    expect(call![1]).toMatchObject({ method: "PATCH", keepalive: true });
+    expect(JSON.parse(call![1].body)).toEqual({ content: "last words typed just before closing" });
+    expect(call![1].headers.Authorization).toBe("Bearer token-1");
+    view.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends nothing of its own when there is nothing unsaved or the note is kept on this device", async () => {
+    const sent = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", sent);
+    const view = render(<NoteEditor note={editorNote} />, { wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    expect(sent).not.toHaveBeenCalled();
+    state.local = true;
+    typeContent("typed while local first");
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    expect(sent).not.toHaveBeenCalled();
+    view.unmount();
+    vi.unstubAllGlobals();
   });
   it("saves rapid editor typing but never requests processing after ten-second pauses or note switching", async () => {
     const view = render(<NoteEditor note={editorNote} />, { wrapper });
