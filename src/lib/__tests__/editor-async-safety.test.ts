@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
-import { openSavedNoteTab, resolveEditorAttachments } from "../editor-async-safety";
+import { keepsOwnTextOverIncoming, openSavedNoteTab, resolveEditorAttachments } from "../editor-async-safety";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -110,5 +110,22 @@ describe("opening a note in another tab", () => {
     const save = vi.fn();
     await expect(openSavedNoteTab("/note", save, () => null)).rejects.toThrow("allow new tabs");
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe("a newer copy of the open note from another tab", () => {
+  const idle = { noteChanged: false, incomingMatchesPendingSave: false, incomingMatchesLastLocal: false, hasUnsavedLocalChanges: false };
+  it("replaces what the editor shows when nothing of the person's own is unsaved, focused or not", () => {
+    expect(keepsOwnTextOverIncoming(idle)).toBe(false);
+  });
+  it("keeps the person's own text while it is still on its way to the server", () => {
+    expect(keepsOwnTextOverIncoming({ ...idle, hasUnsavedLocalChanges: true })).toBe(true);
+  });
+  it("keeps the editor as it is when the incoming copy is the person's own save coming back", () => {
+    expect(keepsOwnTextOverIncoming({ ...idle, incomingMatchesPendingSave: true })).toBe(true);
+    expect(keepsOwnTextOverIncoming({ ...idle, incomingMatchesLastLocal: true })).toBe(true);
+  });
+  it("never keeps the old text when another note was opened", () => {
+    expect(keepsOwnTextOverIncoming({ ...idle, noteChanged: true, hasUnsavedLocalChanges: true })).toBe(false);
   });
 });

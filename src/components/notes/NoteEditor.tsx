@@ -114,7 +114,7 @@ import { openExternalUrl } from "@/lib/safe-url";
 import { normalizeNoteContent, stripLeadingH1, coalesceTaskList, looksLikeHtml } from "@/lib/note-content";
 import { markdownToHtml, tiptapJsonToMarkdown } from "@/utils/markdown-converter";
 import { resolveAttachmentImagesInHtml } from "@/lib/upload-attachment";
-import { resolveEditorAttachments, openSavedNoteTab } from "@/lib/editor-async-safety";
+import { resolveEditorAttachments, openSavedNoteTab, keepsOwnTextOverIncoming } from "@/lib/editor-async-safety";
 import { isLocalFirstActive } from "@/sync/sync-health";
 import { saveNoteOnExit, trackAccessToken } from "@/lib/noteExitSave";
 import { getDb } from "@/sync/db";
@@ -970,7 +970,8 @@ export function NoteEditor({ note, onNoteDeleted, showLocalGraph: showLocalGraph
     const incomingMatchesLastLocal = normalizeSavedMarkdown(lastLocalContentRef.current) === normalizeSavedMarkdown(note.content);
     if (!editor) return;
 
-    if (!noteChanged && (incomingMatchesPendingSave || incomingMatchesLastLocal || pendingSaveContentRef.current || editor.isFocused)) {
+    const hasUnsavedLocalChanges = pendingSaveContentRef.current !== null || queuedContentRef.current !== null || savingRef.current;
+    if (keepsOwnTextOverIncoming({ noteChanged, incomingMatchesPendingSave, incomingMatchesLastLocal, hasUnsavedLocalChanges })) {
       if (incomingMatchesPendingSave || incomingMatchesLastLocal) pendingSaveContentRef.current = null;
       editor.setEditable(!note.is_trashed && !note.is_external, false);
       return;
@@ -986,9 +987,17 @@ export function NoteEditor({ note, onNoteDeleted, showLocalGraph: showLocalGraph
       }
       lastLocalContentRef.current = note.content ?? "";
       pendingSaveContentRef.current = null;
-    } else if (!incomingMatchesEditor && !incomingMatchesPendingSave && !incomingMatchesLastLocal && !pendingSaveContentRef.current && !editor.isFocused) {
+    } else if (!incomingMatchesEditor && !incomingMatchesPendingSave && !incomingMatchesLastLocal && !hasUnsavedLocalChanges) {
+      const wasFocused = editor.isFocused;
+      const caret = editor.state.selection.from;
       setEditorContentWithAttachments(editorContent, note.id);
       lastLocalContentRef.current = note.content ?? "";
+      lastSavedContentRef.current = note.content ?? "";
+      if (incomingTs > lastSavedUpdatedAtRef.current) lastSavedUpdatedAtRef.current = incomingTs;
+      if (wasFocused) {
+        const max = editor.state.doc.content.size;
+        editor.commands.focus(Math.min(caret, Math.max(0, max - 1)));
+      }
     }
     if (incomingMatchesPendingSave || incomingMatchesEditor) {
       pendingSaveContentRef.current = null;

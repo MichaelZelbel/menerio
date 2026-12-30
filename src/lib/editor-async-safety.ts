@@ -41,3 +41,20 @@ export async function openSavedNoteTab(
     clearTimeout(timer);
   }
 }
+
+/**
+ * A newer copy of the open note arrived (typically saved from a second tab).
+ * The editor keeps what it shows only while there is something of the person's
+ * own still on its way to the server. Focus alone is not a reason: a tab that
+ * is focused but has nothing unsaved used to hold on to the old text, and its
+ * next save wrote it back over the words saved from the other tab.
+ */
+export function keepsOwnTextOverIncoming(state: {
+  noteChanged: boolean;
+  incomingMatchesPendingSave: boolean;
+  incomingMatchesLastLocal: boolean;
+  hasUnsavedLocalChanges: boolean;
+}): boolean {
+  if (state.noteChanged) return false;
+  return state.incomingMatchesPendingSave || state.incomingMatchesLastLocal || state.hasUnsavedLocalChanges;
+}
