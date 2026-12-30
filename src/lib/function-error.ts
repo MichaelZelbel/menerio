@@ -105,3 +105,17 @@ export function dbErrorMessage(error: unknown, fallback: string): string {
   if (isNetworkError(error)) return OFFLINE_MESSAGE;
   return fallback;
 }
+
+/**
+ * The sentence for a failed note or folder action. A database answer arrives as
+ * a plain object, not an Error, and used to print as "[object Object]".
+ */
+export function actionErrorMessage(err: unknown, action: string): string {
+  if (err instanceof Error) {
+    if (/failed to fetch|network|timeout|fetch failed/i.test(err.message)) {
+      return `Couldn't reach the server, so ${action} was not applied. Please try again.`;
+    }
+    return err.message || `Something went wrong while ${action}. Please try again.`;
+  }
+  return dbErrorMessage(err, `Something went wrong while ${action}. Please try again.`);
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   OFFLINE_MESSAGE,
   OUT_OF_CREDITS_MESSAGE,
+  actionErrorMessage,
   dbErrorMessage,
   functionErrorMessage,
   isNetworkError,
@@ -52,5 +53,16 @@ describe("function-error", () => {
 
   it("uses the fallback for database errors", () => {
     expect(dbErrorMessage({ message: "JWT expired", code: "PGRST301" }, "Could not save.")).toBe("Could not save.");
+  });
+});
+
+describe("actionErrorMessage", () => {
+  it("never prints a database answer as [object Object]", () => {
+    const fromDatabase = { code: "500", message: "boom", details: null };
+    expect(actionErrorMessage(fromDatabase, "creating the note")).toBe("Something went wrong while creating the note. Please try again.");
+  });
+  it("keeps the sentence of an Error and names a network failure", () => {
+    expect(actionErrorMessage(new Error("A folder with this name exists"), "creating the folder")).toBe("A folder with this name exists");
+    expect(actionErrorMessage(new TypeError("Failed to fetch"), "creating the note")).toContain("reach the server");
   });
 });
